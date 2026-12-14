@@ -16,11 +16,12 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 - ✅ Alternatives with data-backed reasons
 - ✅ Shopping lists (multiple, quantities, check-off, free text auto-linking)
 - ✅ Accounts (anonymous → registered, login merge), favourites, preferred retailers
-- 🟡 Side-by-side compare (API done, no UI yet)
+- ✅ Side-by-side compare page
+- ✅ Categories (browse, filter, search boost; automatic, labelled as such)
 
 ## P2 Intelligence
 - ✅ Natural-language query parsing (NL/EN, price, kcal, diets, retailers)
-- ✅ Basket optimizer (single vs two-store split, trip cost)
+- ✅ Basket optimizer (single vs two-store split, trip cost, optional labelled equivalents)
 - 🟡 AI assistant: Claude provider implemented with database tools; needs `ANTHROPIC_API_KEY` to activate and be tested live
 - ⬜ Recipes and meal planning (assistant can do it with AI key; no recipe database yet)
 
@@ -30,6 +31,6 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 - ⬜ Seed store branches from OpenStreetMap
 
 ## P4 Commercial readiness
-- ⬜ Deployment (needs a hosting account)
-- ⬜ Scheduled daily price refresh
+- 🟡 Deployment: runs on Lucas's laptop (LAN); Dockerfile + Fly config ready but unverified
+- ✅ Scheduled daily price refresh (08:30 Amsterdam, in-process)
 - ⬜ Analytics (privacy-friendly), rate limiting, moderation
