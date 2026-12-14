@@ -9,7 +9,7 @@ const args = new Set(process.argv.slice(2));
 const db = openDb();
 const t0 = Date.now();
 upsertRetailers(db);
-if (!args.has('--skip-off')) await importOpenFoodFacts(db);
+if (!args.has('--skip-off')) await importOpenFoodFacts(db, undefined, args.has('--refresh-off'));
 if (!args.has('--skip-prices')) importCheckjebon(db, { historyDays: Number(process.env.HISTORY_DAYS ?? 21) });
 buildProducts(db);
 db.exec('ANALYZE');

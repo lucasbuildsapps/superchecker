@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DB } from '../db/index.js';
-import { nowIso, REPO_ROOT } from '../db/index.js';
+import { DATA_DIR, nowIso } from '../db/index.js';
 import { parseSizeFromNameOrField, unitPrice } from '../lib/units.js';
 
 const REPO_URL = 'https://github.com/supermarkt/checkjebon';
@@ -23,7 +23,7 @@ function git(dir: string, args: string[], maxBuffer = 64 * 1024 * 1024) {
   return execFileSync('git', ['-C', dir, ...args], { maxBuffer, encoding: 'utf8' });
 }
 
-export function syncRepo(cacheDir = join(REPO_ROOT, 'data', 'raw', 'checkjebon')): string {
+export function syncRepo(cacheDir = join(DATA_DIR, 'raw', 'checkjebon')): string {
   if (!existsSync(join(cacheDir, '.git'))) {
     mkdirSync(cacheDir, { recursive: true });
     execFileSync('git', ['clone', '--quiet', '--filter=blob:none', '--no-checkout', '--depth', '60', REPO_URL, cacheDir], { stdio: 'inherit' });

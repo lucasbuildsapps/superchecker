@@ -1,0 +1,31 @@
+# Fly.io config. The GitHub workflow .github/workflows/deploy.yml creates the app and volume on first run.
+app = "mandje"
+primary_region = "ams"
+
+[build]
+
+[env]
+  NODE_ENV = "production"
+  MANDJE_DATA_DIR = "/data"
+  PORT = "8080"
+
+[[mounts]]
+  source = "mandje_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

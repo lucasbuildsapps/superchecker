@@ -1,0 +1,27 @@
+name: Deploy to Fly.io
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: ${{ vars.FLY_APP || 'mandje' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip when no token is configured
+        id: check
+        run: if [ -z "$FLY_API_TOKEN" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "FLY_API_TOKEN not set; skipping deploy"; fi
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.check.outputs.skip != '1'
+      - name: Create app and volume if needed
+        if: steps.check.outputs.skip != '1'
+        run: |
+          flyctl status --app "$FLY_APP" >/dev/null 2>&1 || flyctl apps create "$FLY_APP"
+          flyctl volumes list --app "$FLY_APP" --json | grep -q mandje_data || flyctl volumes create mandje_data --app "$FLY_APP" --region ams --size 3 --yes
+      - name: Deploy
+        if: steps.check.outputs.skip != '1'
+        run: flyctl deploy --app "$FLY_APP" --remote-only --ha=false

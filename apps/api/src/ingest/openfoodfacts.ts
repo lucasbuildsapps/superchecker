@@ -3,13 +3,13 @@
  * sold in the Netherlands, and store barcode-level product facts (ingredients,
  * allergens, nutrition, images). OFF has no prices.
  */
-import { createReadStream, createWriteStream, existsSync, mkdirSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createGunzip } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import type { DB } from '../db/index.js';
-import { nowIso, REPO_ROOT } from '../db/index.js';
+import { DATA_DIR, nowIso } from '../db/index.js';
 import { normText, stripTrailingSize } from '../lib/normalize.js';
 import { parseSize } from '../lib/units.js';
 
@@ -20,7 +20,7 @@ const KEEP = ['code', 'last_modified_t', 'product_name', 'generic_name', 'quanti
   'nova_group', 'image_url', 'image_small_url', 'energy-kcal_100g', 'fat_100g', 'saturated-fat_100g', 'carbohydrates_100g',
   'sugars_100g', 'fiber_100g', 'proteins_100g', 'salt_100g'];
 
-export const DEFAULT_TSV = join(REPO_ROOT, 'data', 'raw', 'off_nl.tsv');
+export const DEFAULT_TSV = join(DATA_DIR, 'raw', 'off_nl.tsv');
 
 /** Download the full dump (~1.5 GB gz) and write only Dutch products to a small TSV. */
 export async function downloadNlSubset(target = DEFAULT_TSV) {
@@ -28,7 +28,8 @@ export async function downloadNlSubset(target = DEFAULT_TSV) {
   const res = await fetch(DUMP_URL);
   if (!res.ok || !res.body) throw new Error(`OFF download failed: ${res.status}`);
   const rl = createInterface({ input: Readable.fromWeb(res.body as never).pipe(createGunzip()), crlfDelay: Infinity });
-  const out = createWriteStream(target);
+  const tmp = `${target}.tmp`;
+  const out = createWriteStream(tmp);
   let header: string[] | null = null; let idx: number[] = []; let kept = 0; let ci = -1;
   for await (const line of rl) {
     const cols = line.split('\t');
@@ -39,7 +40,8 @@ export async function downloadNlSubset(target = DEFAULT_TSV) {
     if (cols.length !== header.length || !cols[ci]?.includes('en:netherlands')) continue;
     out.write(idx.map((i) => (i >= 0 ? cols[i] : '')).join('\t') + '\n'); kept++;
   }
-  out.end();
+  await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
+  renameSync(tmp, target);
   console.log(`[off] kept ${kept} Dutch products`);
 }
 
@@ -61,8 +63,8 @@ export function offMatchKeys(brands: string, name: string, size: { value: number
   return { key: `${n}|${sizeKey}`, sorted: `${Array.from(new Set(n.split(' '))).sort().join(' ')}|${sizeKey}`, name: nameKey };
 }
 
-export async function importOpenFoodFacts(db: DB, tsv = DEFAULT_TSV) {
-  if (!existsSync(tsv)) await downloadNlSubset(tsv);
+export async function importOpenFoodFacts(db: DB, tsv = DEFAULT_TSV, refresh = false) {
+  if (refresh || !existsSync(tsv)) await downloadNlSubset(tsv);
   const rl = createInterface({ input: createReadStream(tsv), crlfDelay: Infinity });
   let header: string[] | null = null;
   const ins = db.prepare(`INSERT INTO off_products (code, name, generic_name, brands, quantity, size_value, size_unit, categories, categories_tags,
