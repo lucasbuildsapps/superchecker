@@ -77,47 +77,64 @@ function touch(db: DB, listId: string) {
  *   - the best single store,
  *   - the best split over two stores, and whether it beats single-store after a per-trip cost.
  */
-export function optimizeList(db: DB, userId: string, listId: string, opts: { retailers?: string[]; extraTripCents?: number }) {
+export interface ItemPrice { cents: number; product_id: number; name: string; equivalent: boolean }
+
+export function optimizeList(db: DB, userId: string, listId: string, opts: { retailers?: string[]; extraTripCents?: number; equivalents?: boolean }) {
   const list = getList(db, userId, listId) as { items: { id: string; product_id: number | null; quantity: number; product_name: string | null; free_text: string | null; checked: number }[] } | null;
   if (!list) return null;
   const extraTrip = opts.extraTripCents ?? 250;
+  const useEq = opts.equivalents ?? true;
   const items = list.items.filter((i) => i.product_id);
   const unpriced = list.items.filter((i) => !i.product_id).map((i) => ({ id: i.id, name: i.free_text }));
   const retailerRows = db.prepare(`SELECT id, name FROM retailers r WHERE EXISTS (SELECT 1 FROM offers o WHERE o.retailer_id = r.id AND o.active = 1) ORDER BY sort_order`).all() as { id: string; name: string }[];
   const allowed = opts.retailers?.length ? retailerRows.filter((r) => opts.retailers!.includes(r.id)) : retailerRows;
-  const priceStmt = db.prepare('SELECT retailer_id, MIN(price_cents) price, MAX(observed_at) observed_at FROM offers WHERE product_id = ? AND active = 1 GROUP BY retailer_id');
+  const exactStmt = db.prepare('SELECT retailer_id, MIN(price_cents) price FROM offers WHERE product_id = ? AND active = 1 GROUP BY retailer_id');
+  const prodStmt = db.prepare('SELECT id, name, core_name, size_value, size_unit FROM products WHERE id = ?');
+  // Equivalent = same core name (brand-neutral for own brands), same unit family, pack size within -25%/+33%.
+  const eqStmt = db.prepare(`SELECT p.id, p.name, p.size_value, o.retailer_id, o.price_cents
+    FROM products p JOIN offers o ON o.product_id = p.id AND o.active = 1
+    WHERE p.core_name = ? AND p.size_unit = ? AND p.size_value BETWEEN ? AND ? AND p.id != ?`);
 
   const matrix = items.map((i) => {
-    const prices: Record<string, number> = {};
-    for (const r of priceStmt.all(i.product_id) as { retailer_id: string; price: number }[]) prices[r.retailer_id] = r.price * i.quantity;
+    const prices: Record<string, ItemPrice> = {};
+    for (const r of exactStmt.all(i.product_id) as { retailer_id: string; price: number }[]) {
+      prices[r.retailer_id] = { cents: r.price * i.quantity, product_id: i.product_id!, name: i.product_name ?? '', equivalent: false };
+    }
+    const p = prodStmt.get(i.product_id) as { core_name: string; size_value: number | null; size_unit: string | null } | undefined;
+    if (useEq && p?.size_value && p.size_unit && p.core_name.split(' ').length >= 1 && p.core_name.length >= 3) {
+      for (const e of eqStmt.all(p.core_name, p.size_unit, p.size_value * 0.75, p.size_value * 1.34, i.product_id) as { id: number; name: string; size_value: number; retailer_id: string; price_cents: number }[]) {
+        if (prices[e.retailer_id] && !prices[e.retailer_id].equivalent) continue; // exact product wins
+        // scale to the same amount as the original pack
+        const cents = Math.round((e.price_cents / e.size_value) * p.size_value) * i.quantity;
+        if (!prices[e.retailer_id] || cents < prices[e.retailer_id].cents) prices[e.retailer_id] = { cents, product_id: e.id, name: e.name, equivalent: true };
+      }
+    }
     return { item_id: i.id, product_id: i.product_id!, name: i.product_name, quantity: i.quantity, prices };
   });
 
   const perStore = allowed.map((r) => {
-    let total = 0; const missing: string[] = [];
+    let total = 0; const missing: string[] = []; let equivalents = 0;
     for (const m of matrix) {
-      if (m.prices[r.id] != null) total += m.prices[r.id]; else missing.push(m.item_id);
+      const pr = m.prices[r.id];
+      if (pr) { total += pr.cents; if (pr.equivalent) equivalents++; } else missing.push(m.item_id);
     }
-    return { retailer_id: r.id, name: r.name, total_cents: total, available: matrix.length - missing.length, missing };
+    return { retailer_id: r.id, name: r.name, total_cents: total, available: matrix.length - missing.length, equivalents, missing };
   }).sort((a, b) => b.available - a.available || a.total_cents - b.total_cents);
 
   const bestSingle = perStore[0] ?? null;
 
-  // Best two-store split restricted to items that at least one of the two stores sells.
   let bestSplit: null | { retailers: string[]; total_cents: number; available: number; assignment: Record<string, string> } = null;
   for (let a = 0; a < allowed.length; a++) {
     for (let b = a + 1; b < allowed.length; b++) {
       const ra = allowed[a].id, rb = allowed[b].id;
       let total = 0, available = 0; const assignment: Record<string, string> = {};
       for (const m of matrix) {
-        const pa = m.prices[ra], pb = m.prices[rb];
+        const pa = m.prices[ra]?.cents, pb = m.prices[rb]?.cents;
         if (pa == null && pb == null) continue;
         available++;
-        if (pb == null || (pa != null && pa <= pb)) { total += pa; assignment[m.item_id] = ra; } else { total += pb; assignment[m.item_id] = rb; }
+        if (pb == null || (pa != null && pa <= pb)) { total += pa!; assignment[m.item_id] = ra; } else { total += pb; assignment[m.item_id] = rb; }
       }
-      // both stores must actually be used, else it is a single-store plan
-      const used = new Set(Object.values(assignment));
-      if (used.size < 2) continue;
+      if (new Set(Object.values(assignment)).size < 2) continue;
       if (!bestSplit || available > bestSplit.available || (available === bestSplit.available && total < bestSplit.total_cents)) {
         bestSplit = { retailers: [ra, rb], total_cents: total, available, assignment };
       }
@@ -132,5 +149,5 @@ export function optimizeList(db: DB, userId: string, listId: string, opts: { ret
       advice = savings > extraTrip ? { code: 'split_worth_it', savings_cents: savings } : { code: 'split_not_worth_it', savings_cents: savings };
     }
   }
-  return { items: matrix, unpriced, per_store: perStore, best_single: bestSingle, best_split: bestSplit, extra_trip_cents: extraTrip, advice };
+  return { items: matrix, unpriced, per_store: perStore, best_single: bestSingle, best_split: bestSplit, extra_trip_cents: extraTrip, equivalents: useEq, advice };
 }

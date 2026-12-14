@@ -117,9 +117,13 @@ function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: numb
       if (fts) {
         // bm25 + boosts: exact phrase in the name, more retailers, known product facts; penalize long names.
         const phrase = parsed.keywords.join(' ').toLowerCase();
-        order = `bm25(products_fts, 4.0, 6.0, 1.0) - (instr(lower(p.core_name), ?) > 0) * 4 - (instr(lower(p.core_name), ?) = 1) * 2
+        // whole-word phrase match counts more than a prefix hit ("bananen" vs "bananenchips")
+        order = `bm25(products_fts, 4.0, 6.0, 1.0) - (instr(' ' || lower(p.core_name) || ' ', ?) > 0) * 4 - (instr(lower(p.core_name), ?) > 0) * 1.5
+          - (substr(' ' || lower(p.core_name), -length(?)) = ?) * (CASE WHEN length(p.core_name) - length(replace(p.core_name, ' ', '')) <= 2 THEN 3 ELSE 1 END)
+          - (lower(p.core_name) = ?) * 3 + (p.size_value IS NULL) * 0.5
+          + (instr(p.core_name, '-') > 0 OR instr(' ' || lower(p.core_name) || ' ', ' met ') > 0) * 1.5
           - min(p.retailer_count, 6) * 0.5 - (op.code IS NOT NULL) * 0.3 + length(p.core_name) * 0.03 ASC`;
-        orderParams.push(phrase, phrase);
+        orderParams.push(` ${phrase} `, phrase, ` ${phrase}`, ` ${phrase}`, phrase);
       } else order = 'p.retailer_count DESC, price_cents ASC';
   }
 

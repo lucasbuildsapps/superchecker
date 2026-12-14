@@ -37,9 +37,10 @@ export function ListsPage() {
 }
 
 interface Optimization {
-  items: { item_id: string; name: string; quantity: number; prices: Record<string, number> }[];
+  items: { item_id: string; name: string; quantity: number; prices: Record<string, { cents: number; product_id: number; name: string; equivalent: boolean }> }[];
+  equivalents: boolean;
   unpriced: { id: string; name: string }[];
-  per_store: { retailer_id: string; name: string; total_cents: number; available: number; missing: string[] }[];
+  per_store: { retailer_id: string; name: string; total_cents: number; available: number; equivalents: number; missing: string[] }[];
   best_single: { retailer_id: string; total_cents: number; available: number } | null;
   best_split: { retailers: string[]; total_cents: number; available: number; assignment: Record<string, string> } | null;
   extra_trip_cents: number;
@@ -71,10 +72,11 @@ export function ListPage() {
   };
   const patch = async (itemId: string, body: object) => set(await api<ListDetail>(`/api/lists/${l.id}/items/${itemId}`, { method: 'PATCH', json: body }));
   const del = async (itemId: string) => set(await api<ListDetail>(`/api/lists/${l.id}/items/${itemId}`, { method: 'DELETE' }));
-  const optimize = async (retailers?: string[], trip?: number) => {
+  const optimize = async (retailers?: string[], trip?: number, eq?: boolean) => {
     const rs = retailers ?? user?.prefs.retailers ?? [];
     const tc = trip ?? user?.prefs.extra_trip_cents ?? 250;
-    setOpt(await api<Optimization>(`/api/lists/${l.id}/optimize?extra_trip_cents=${tc}${rs.length ? `&retailers=${rs.join(',')}` : ''}`));
+    const e = eq ?? opt?.equivalents ?? true;
+    setOpt(await api<Optimization>(`/api/lists/${l.id}/optimize?extra_trip_cents=${tc}&equivalents=${e ? 1 : 0}${rs.length ? `&retailers=${rs.join(',')}` : ''}`));
   };
   const removeList = async () => {
     if (!window.confirm(t('lists.deleteConfirm'))) return;
@@ -138,13 +140,14 @@ export function ListPage() {
           <label className="small">{t('opt.tripCost')}: <select value={opt.extra_trip_cents} onChange={async (e) => { const v = Number(e.target.value); await updatePrefs({ extra_trip_cents: v }); optimize(undefined, v); }}>
             {[0, 100, 250, 500, 1000].map((c) => <option key={c} value={c}>{fmtPrice(c)}</option>)}
           </select></label>
+          <label className="toggle"><input type="checkbox" checked={opt.equivalents} onChange={(e) => optimize(undefined, undefined, e.target.checked)} /> {t('opt.equivalents')}</label>
           <p className="advice">{t(`opt.${opt.advice.code}` as 'opt.single_store', { s: fmtPrice(opt.advice.savings_cents ?? 0), t: fmtPrice(opt.extra_trip_cents) })}</p>
           <table className="offers">
             <tbody>
               {opt.per_store.filter((s) => s.available > 0).map((s, idx) => (
                 <tr key={s.retailer_id} className={idx === 0 ? 'best' : ''}>
                   <td><RetailerChip id={s.retailer_id} /></td>
-                  <td className="small">{s.available}/{opt.items.length}{s.missing.length ? <span className="muted"> · {t('opt.missing', { n: s.missing.length })}</span> : null}</td>
+                  <td className="small">{s.available}/{opt.items.length}{s.missing.length ? <span className="muted"> · {t('opt.missing', { n: s.missing.length })}</span> : null}{s.equivalents ? <span className="muted"> · {t('opt.eqCount', { n: s.equivalents })}</span> : null}</td>
                   <td className="num"><Price cents={s.total_cents} /></td>
                 </tr>
               ))}
@@ -154,9 +157,10 @@ export function ListPage() {
             <div className="split">
               <h3>{t('opt.split')}: {opt.best_split.retailers.map((r) => <RetailerChip key={r} id={r} small />)} <Price cents={opt.best_split.total_cents} /></h3>
               <ul className="xsmall">
-                {opt.items.filter((i) => opt.best_split!.assignment[i.item_id]).map((i) => (
-                  <li key={i.item_id}><RetailerChip id={opt.best_split!.assignment[i.item_id]} small /> {i.name} ×{i.quantity}</li>
-                ))}
+                {opt.items.filter((i) => opt.best_split!.assignment[i.item_id]).map((i) => {
+                  const r = opt.best_split!.assignment[i.item_id]; const pr = i.prices[r];
+                  return <li key={i.item_id}><RetailerChip id={r} small /> {pr.equivalent ? <><Link to={`/p/${pr.product_id}`}>{pr.name}</Link> <span className="reason">{t('opt.instead', { name: i.name })}</span></> : i.name} ×{i.quantity} · {fmtPrice(pr.cents)}</li>;
+                })}
               </ul>
             </div>
           )}

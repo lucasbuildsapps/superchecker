@@ -200,8 +200,8 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
   });
   app.get('/api/lists/:id/optimize', async (req, reply) => {
     const o = mustOwn(req, reply); if (!o) return reply;
-    const q = z.object({ retailers: z.string().optional(), extra_trip_cents: z.coerce.number().int().min(0).max(5000).optional() }).parse(req.query);
-    return lists.optimizeList(db, o.u.id, o.id, { retailers: q.retailers?.split(',').filter(Boolean), extraTripCents: q.extra_trip_cents });
+    const q = z.object({ retailers: z.string().optional(), extra_trip_cents: z.coerce.number().int().min(0).max(5000).optional(), equivalents: z.enum(['0', '1']).optional() }).parse(req.query);
+    return lists.optimizeList(db, o.u.id, o.id, { retailers: q.retailers?.split(',').filter(Boolean), extraTripCents: q.extra_trip_cents, equivalents: q.equivalents !== '0' });
   });
 
   // ---------- stores & navigation ----------

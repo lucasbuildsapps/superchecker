@@ -72,12 +72,16 @@ describe('API', () => {
     await app.inject({ method: 'POST', url: `/api/lists/${list.id}/items`, headers: h, payload: { product_id: calve.id, quantity: 2 } });
     await app.inject({ method: 'POST', url: `/api/lists/${list.id}/items`, headers: h, payload: { product_id: milk.id } });
     await app.inject({ method: 'POST', url: `/api/lists/${list.id}/items`, headers: h, payload: { free_text: 'brood' } });
-    const opt = (await app.inject({ url: `/api/lists/${list.id}/optimize?extra_trip_cents=0`, headers: h })).json();
+    const opt = (await app.inject({ url: `/api/lists/${list.id}/optimize?extra_trip_cents=0&equivalents=0`, headers: h })).json();
     // AH: 2*389+199 = 977; Jumbo: 2*359+209 = 927; PLUS lacks milk
     expect(opt.best_single).toMatchObject({ retailer_id: 'jumbo', total_cents: 927, available: 2 });
     expect(opt.best_split.total_cents).toBe(2 * 359 + 199);
     expect(opt.advice.code).toBe('split_worth_it');
     expect(opt.unpriced).toHaveLength(1);
+    // with equivalents, PLUS has no milk but AH/Jumbo own-brand pindakaas become options
+    const eq = (await app.inject({ url: `/api/lists/${list.id}/optimize?extra_trip_cents=0`, headers: h })).json();
+    const jumboPeanut = eq.items[0].prices.jumbo;
+    expect(jumboPeanut).toMatchObject({ equivalent: false, cents: 718 });
 
     // someone else cannot read it
     const other = await app.inject({ url: '/api/me' });
@@ -97,6 +101,20 @@ describe('API', () => {
     const login = await app.inject({ method: 'POST', url: '/api/auth/login', headers: h2, payload: { email: 'test@example.com', password: 'correct horse' } });
     const h4 = { cookie: `mandje_session=${login.cookies.find((c) => c.name === 'mandje_session')!.value}` };
     expect((await app.inject({ url: '/api/lists', headers: h4 })).json()).toHaveLength(2);
+  });
+
+  it('optimizer offers own-brand equivalents at other stores, labelled as such', async () => {
+    const me = await app.inject({ url: '/api/me' });
+    const h = { cookie: `mandje_session=${me.cookies.find((c) => c.name === 'mandje_session')!.value}` };
+    const list = (await app.inject({ method: 'POST', url: '/api/lists', headers: h, payload: { name: 'Eq' } })).json();
+    const ah = (await app.inject({ url: '/api/search?q=ah%20pindakaas' })).json().items.find((i: { name: string }) => i.name === 'AH Pindakaas');
+    await app.inject({ method: 'POST', url: `/api/lists/${list.id}/items`, headers: h, payload: { product_id: ah.id } });
+    const opt = (await app.inject({ url: `/api/lists/${list.id}/optimize`, headers: h })).json();
+    expect(opt.items[0].prices.ah).toMatchObject({ cents: 199, equivalent: false });
+    expect(opt.items[0].prices.jumbo).toMatchObject({ cents: 189, equivalent: true, name: 'Jumbo Pindakaas' });
+    expect(opt.best_single.retailer_id).toBe('jumbo');
+    const off = (await app.inject({ url: `/api/lists/${list.id}/optimize?equivalents=0`, headers: h })).json();
+    expect(off.items[0].prices.jumbo).toBeUndefined();
   });
 
   it('store navigation: community store, zones, locations, votes and a route', async () => {

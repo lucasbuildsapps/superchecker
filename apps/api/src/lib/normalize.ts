@@ -65,10 +65,17 @@ export function identityKey(name: string, size: { value: number; unit: string } 
 }
 
 /** Tokens of a name without own-brand prefix and size, used to find equivalents/alternatives. */
+const RETAILER_WORDS = ['ah', 'jumbo', 'plus', 'dirk', '1 de beste', 'deka', 'hoogvliet', 'gwoon', 'spar', 'poiesz', 'vomar'];
+
+/**
+ * Name without the retailer's own-brand word and pack size. Sub-lines such as
+ * "biologisch" or "excellent" are kept, so organic and regular products stay distinct.
+ */
 export function coreName(name: string): string {
   let n = normText(stripTrailingSize(name));
-  const ob = ownBrandOf(n);
-  if (ob) n = n.slice(ob.length).trim();
+  for (const w of RETAILER_WORDS) {
+    if (n.startsWith(w + ' ')) { n = n.slice(w.length).trim(); break; }
+  }
   return n;
 }
 
