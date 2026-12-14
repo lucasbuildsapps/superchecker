@@ -1,0 +1,300 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+import type { DB } from './db/index.js';
+import { REPO_ROOT } from './db/index.js';
+import { search, suggest } from './services/search.js';
+import { getAlternatives, getByBarcode, getProduct } from './services/products.js';
+import { AuthError, createAnonymousUser, createSession, deleteSession, login, register, updateUser, userFromToken, type User } from './services/users.js';
+import * as lists from './services/lists.js';
+import * as stores from './services/stores.js';
+import { getProvider, type AssistantMessage } from './services/assistant.js';
+
+const COOKIE = 'mandje_session';
+
+export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 256 * 1024 });
+  app.register(cookie);
+
+  const secure = process.env.NODE_ENV === 'production';
+  const setSession = (reply: FastifyReply, token: string) =>
+    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: 180 * 86400 });
+
+  const currentUser = (req: FastifyRequest) => userFromToken(db, req.cookies[COOKIE]);
+  /** Returns the user, creating an anonymous device user on first use. */
+  const ensureUser = (req: FastifyRequest, reply: FastifyReply): User => {
+    const u = currentUser(req);
+    if (u) return u;
+    const lang = String(req.headers['accept-language'] ?? '').toLowerCase().startsWith('nl') ? 'nl' : 'en';
+    const nu = createAnonymousUser(db, lang);
+    setSession(reply, createSession(db, nu.id));
+    return nu;
+  };
+
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof z.ZodError) return reply.status(400).send({ error: 'invalid_input', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    if (err instanceof AuthError) return reply.status(err.status).send({ error: err.code });
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) app.log.error(err);
+    return reply.status(status).send({ error: status >= 500 ? 'internal_error' : (err as Error).message });
+  });
+
+  // ---------- meta ----------
+  app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/meta', async () => ({
+    retailers: db.prepare('SELECT r.*, (SELECT COUNT(*) FROM offers o WHERE o.retailer_id = r.id AND o.active = 1) AS offer_count FROM retailers r ORDER BY sort_order').all(),
+    sources: db.prepare('SELECT * FROM data_sources').all(),
+    assistant: process.env.ANTHROPIC_API_KEY ? 'claude' : 'local',
+  }));
+
+  // ---------- search & products ----------
+  app.get('/api/search', async (req) => {
+    const q = z.object({
+      q: z.string().max(200).default(''),
+      retailers: z.string().optional(),
+      sort: z.enum(['relevance', 'price', 'unit_price']).optional(),
+      limit: z.coerce.number().int().min(1).max(60).optional(),
+      offset: z.coerce.number().int().min(0).max(5000).optional(),
+    }).parse(req.query);
+    return search(db, { ...q, retailers: q.retailers ? q.retailers.split(',').filter(Boolean) : [] });
+  });
+  app.get('/api/suggest', async (req) => {
+    const { q } = z.object({ q: z.string().max(100) }).parse(req.query);
+    return suggest(db, q);
+  });
+  app.get('/api/products/:id', async (req, reply) => {
+    const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
+    const p = getProduct(db, id);
+    if (!p) return reply.status(404).send({ error: 'not_found' });
+    return p;
+  });
+  app.get('/api/products/:id/alternatives', async (req, reply) => {
+    const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
+    const a = getAlternatives(db, id);
+    if (!a) return reply.status(404).send({ error: 'not_found' });
+    return a;
+  });
+  app.get('/api/compare', async (req) => {
+    const { ids } = z.object({ ids: z.string().regex(/^\d+(,\d+){0,3}$/) }).parse(req.query);
+    return ids.split(',').map(Number).map((id) => getProduct(db, id)).filter(Boolean);
+  });
+  app.get('/api/barcode/:code', async (req, reply) => {
+    const { code } = z.object({ code: z.string().regex(/^\d{6,14}$/) }).parse(req.params);
+    const r = getByBarcode(db, code) ?? (code.length === 12 ? getByBarcode(db, '0' + code) : null);
+    if (!r) return reply.status(404).send({ error: 'not_found' });
+    return r;
+  });
+
+  // ---------- auth ----------
+  app.get('/api/me', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    return { user: u, favourites: db.prepare('SELECT product_id FROM favourites WHERE user_id = ?').all(u.id).map((r) => (r as { product_id: number }).product_id) };
+  });
+  app.patch('/api/me', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const body = z.object({
+      lang: z.enum(['nl', 'en']).optional(),
+      display_name: z.string().max(60).optional(),
+      prefs: z.object({
+        retailers: z.array(z.string().max(20)).max(20).optional(),
+        diet: z.array(z.string().max(30)).max(10).optional(),
+        store_id: z.string().max(60).nullable().optional(),
+        extra_trip_cents: z.number().int().min(0).max(5000).optional(),
+      }).optional(),
+    }).parse(req.body);
+    return { user: updateUser(db, u.id, body) };
+  });
+  const cred = z.object({ email: z.string().email().max(200), password: z.string().min(8).max(200), display_name: z.string().max(60).optional() });
+  app.post('/api/auth/register', async (req, reply) => {
+    const body = cred.parse(req.body);
+    const u = register(db, currentUser(req), body.email, body.password, body.display_name);
+    const old = req.cookies[COOKIE]; if (old) deleteSession(db, old);
+    setSession(reply, createSession(db, u.id));
+    return { user: u };
+  });
+  app.post('/api/auth/login', async (req, reply) => {
+    const body = cred.parse(req.body);
+    const u = login(db, currentUser(req), body.email, body.password);
+    const old = req.cookies[COOKIE]; if (old) deleteSession(db, old);
+    setSession(reply, createSession(db, u.id));
+    return { user: u };
+  });
+  app.post('/api/auth/logout', async (req, reply) => {
+    const t = req.cookies[COOKIE];
+    if (t) deleteSession(db, t);
+    reply.clearCookie(COOKIE, { path: '/' });
+    return { ok: true };
+  });
+
+  // ---------- favourites ----------
+  app.put('/api/favourites/:productId', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { productId } = z.object({ productId: z.coerce.number().int().positive() }).parse(req.params);
+    if (!db.prepare('SELECT 1 FROM products WHERE id = ?').get(productId)) return reply.status(404).send({ error: 'not_found' });
+    db.prepare('INSERT OR IGNORE INTO favourites (user_id, product_id, created_at) VALUES (?, ?, ?)').run(u.id, productId, new Date().toISOString());
+    return { ok: true };
+  });
+  app.delete('/api/favourites/:productId', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { productId } = z.object({ productId: z.coerce.number().int().positive() }).parse(req.params);
+    db.prepare('DELETE FROM favourites WHERE user_id = ? AND product_id = ?').run(u.id, productId);
+    return { ok: true };
+  });
+  app.get('/api/favourites', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    return db.prepare(`SELECT p.id, p.name, p.size_text, p.min_price_cents AS price_cents, p.retailer_count, op.image_small_url AS image_url
+      FROM favourites f JOIN products p ON p.id = f.product_id LEFT JOIN off_products op ON op.code = p.off_code WHERE f.user_id = ? ORDER BY f.created_at DESC`).all(u.id);
+  });
+
+  // ---------- lists ----------
+  const listParam = z.object({ id: z.string().uuid() });
+  const mustOwn = (req: FastifyRequest, reply: FastifyReply) => {
+    const u = ensureUser(req, reply);
+    const { id } = listParam.parse(req.params);
+    if (!lists.ownsList(db, u.id, id)) { reply.status(404).send({ error: 'not_found' }); return null; }
+    return { u, id };
+  };
+  app.get('/api/lists', async (req, reply) => lists.listLists(db, ensureUser(req, reply).id));
+  app.post('/api/lists', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { name } = z.object({ name: z.string().min(1).max(80) }).parse(req.body);
+    return lists.createList(db, u.id, name);
+  });
+  app.get('/api/lists/:id', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    return lists.getList(db, o.u.id, o.id);
+  });
+  app.patch('/api/lists/:id', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    const { name } = z.object({ name: z.string().min(1).max(80) }).parse(req.body);
+    lists.renameList(db, o.id, name);
+    return lists.getList(db, o.u.id, o.id);
+  });
+  app.delete('/api/lists/:id', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    lists.deleteList(db, o.id);
+    return { ok: true };
+  });
+  app.post('/api/lists/:id/items', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    const body = z.object({ product_id: z.number().int().positive().optional(), free_text: z.string().min(1).max(120).optional(), quantity: z.number().int().min(1).max(99).optional() })
+      .refine((b) => b.product_id || b.free_text, 'product_id or free_text required').parse(req.body);
+    try { lists.addItem(db, o.id, body); } catch (e) { return reply.status(404).send({ error: (e as Error).message }); }
+    return lists.getList(db, o.u.id, o.id);
+  });
+  app.patch('/api/lists/:id/items/:itemId', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    const { itemId } = z.object({ itemId: z.string().uuid() }).parse({ itemId: (req.params as { itemId: string }).itemId });
+    const body = z.object({ quantity: z.number().int().min(1).max(99).optional(), checked: z.boolean().optional(), product_id: z.number().int().positive().nullable().optional() }).parse(req.body);
+    lists.updateItem(db, o.id, itemId, body);
+    return lists.getList(db, o.u.id, o.id);
+  });
+  app.delete('/api/lists/:id/items/:itemId', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    const { itemId } = z.object({ itemId: z.string().uuid() }).parse({ itemId: (req.params as { itemId: string }).itemId });
+    lists.deleteItem(db, o.id, itemId);
+    return lists.getList(db, o.u.id, o.id);
+  });
+  app.get('/api/lists/:id/optimize', async (req, reply) => {
+    const o = mustOwn(req, reply); if (!o) return reply;
+    const q = z.object({ retailers: z.string().optional(), extra_trip_cents: z.coerce.number().int().min(0).max(5000).optional() }).parse(req.query);
+    return lists.optimizeList(db, o.u.id, o.id, { retailers: q.retailers?.split(',').filter(Boolean), extraTripCents: q.extra_trip_cents });
+  });
+
+  // ---------- stores & navigation ----------
+  app.get('/api/stores', async (req) => {
+    const q = z.object({ retailer: z.string().max(20).optional(), q: z.string().max(60).optional() }).parse(req.query);
+    return stores.listStores(db, q);
+  });
+  app.post('/api/stores', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const body = z.object({ retailer_id: z.string().max(20), name: z.string().min(2).max(100), street: z.string().max(120).optional(), city: z.string().min(2).max(80), postcode: z.string().max(10).optional() }).parse(req.body);
+    try { return stores.createStore(db, u.id, body); } catch (e) { return reply.status(400).send({ error: (e as Error).message }); }
+  });
+  const storeParam = z.object({ id: z.string().uuid() });
+  app.get('/api/stores/:id', async (req, reply) => {
+    const { id } = storeParam.parse(req.params);
+    const s = stores.getStore(db, id);
+    if (!s) return reply.status(404).send({ error: 'not_found' });
+    return s;
+  });
+  app.post('/api/stores/:id/zones', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { id } = storeParam.parse(req.params);
+    if (!stores.getStore(db, id)) return reply.status(404).send({ error: 'not_found' });
+    const body = z.object({ label: z.string().min(1).max(40), kind: z.enum(['aisle', 'department', 'entrance', 'checkout']), x: z.number(), y: z.number(), w: z.number(), h: z.number() }).parse(req.body);
+    stores.addZone(db, u.id, id, body);
+    return stores.getStore(db, id);
+  });
+  app.delete('/api/stores/:id/zones/:zoneId', async (req, reply) => {
+    ensureUser(req, reply);
+    const { id, zoneId } = z.object({ id: z.string().uuid(), zoneId: z.string().uuid() }).parse(req.params);
+    stores.deleteZone(db, id, zoneId);
+    return stores.getStore(db, id);
+  });
+  app.get('/api/stores/:id/locations', async (req) => {
+    const { id } = storeParam.parse(req.params);
+    const { products } = z.object({ products: z.string().regex(/^\d+(,\d+)*$/) }).parse(req.query);
+    return stores.productLocations(db, id, products.split(',').map(Number).slice(0, 200));
+  });
+  app.post('/api/stores/:id/locations', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { id } = storeParam.parse(req.params);
+    if (!stores.getStore(db, id)) return reply.status(404).send({ error: 'not_found' });
+    const body = z.object({ product_id: z.number().int().positive(), zone_id: z.string().uuid().nullable().optional(), aisle: z.string().max(20).optional(), shelf: z.string().max(40).optional(), note: z.string().max(200).optional() })
+      .refine((b) => b.zone_id || b.aisle, 'zone_id or aisle required').parse(req.body);
+    try { return { id: stores.addLocation(db, u.id, id, body) }; } catch (e) { return reply.status(400).send({ error: (e as Error).message }); }
+  });
+  app.post('/api/locations/:id/vote', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const { vote } = z.object({ vote: z.union([z.literal(1), z.literal(-1)]) }).parse(req.body);
+    if (!db.prepare('SELECT 1 FROM product_locations WHERE id = ?').get(id)) return reply.status(404).send({ error: 'not_found' });
+    stores.vote(db, u.id, id, vote);
+    return { ok: true };
+  });
+  app.get('/api/stores/:id/route', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const { id } = storeParam.parse(req.params);
+    const { list } = z.object({ list: z.string().uuid() }).parse(req.query);
+    const l = lists.getList(db, u.id, list) as { items: { id: string; product_id: number | null; product_name: string | null; checked: number }[] } | null;
+    if (!l) return reply.status(404).send({ error: 'list_not_found' });
+    const r = stores.planRoute(db, id, l.items.filter((i) => i.product_id && !i.checked).map((i) => ({ item_id: i.id, product_id: i.product_id!, name: i.product_name })));
+    if (!r) return reply.status(404).send({ error: 'not_found' });
+    return r;
+  });
+
+  // ---------- assistant ----------
+  const usage = new Map<string, { n: number; day: string }>();
+  const DAILY_LIMIT = Number(process.env.ASSISTANT_DAILY_LIMIT ?? 40);
+  app.post('/api/assistant', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const body = z.object({
+      messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(2000) })).min(1).max(20),
+      lang: z.enum(['nl', 'en']).optional(),
+    }).parse(req.body);
+    const provider = getProvider();
+    if (provider.name !== 'local') {
+      const day = new Date().toISOString().slice(0, 10);
+      const cur = usage.get(u.id);
+      const n = cur && cur.day === day ? cur.n : 0;
+      if (n >= DAILY_LIMIT) return reply.status(429).send({ error: 'daily_limit' });
+      usage.set(u.id, { n: n + 1, day });
+    }
+    return provider.reply({ db, userId: u.id, lang: body.lang ?? (u.lang as 'nl' | 'en') }, body.messages as AssistantMessage[]);
+  });
+
+  // ---------- web app ----------
+  const webDist = join(REPO_ROOT, 'apps', 'web', 'dist');
+  if (opts.serveWeb !== false && existsSync(webDist)) {
+    app.register(fastifyStatic, { root: webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'not_found' });
+      return reply.sendFile('index.html');
+    });
+  }
+  return app;
+}
