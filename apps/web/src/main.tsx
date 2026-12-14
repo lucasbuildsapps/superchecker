@@ -10,6 +10,7 @@ import { ListsPage, ListPage } from './pages/Lists';
 import { MorePage, AccountPage, DataPage, FavouritesPage } from './pages/More';
 import { AssistantPage } from './pages/Assistant';
 import { StoresPage, StorePage } from './pages/Stores';
+import { ComparePage } from './pages/Compare';
 import './styles.css';
 
 const ScanPage = lazy(() => import('./pages/Scan'));
@@ -48,6 +49,7 @@ function Shell() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/favourites" element={<FavouritesPage />} />
             <Route path="/data" element={<DataPage />} />
+            <Route path="/compare" element={<ComparePage />} />
             <Route path="/stores" element={<StoresPage />} />
             <Route path="/stores/:id" element={<StorePage />} />
             <Route path="*" element={<SearchPage />} />

@@ -192,3 +192,8 @@ table { width: 100%; border-collapse: collapse; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 :focus-visible { outline: 3px solid rgba(242,153,74,0.7); outline-offset: 2px; }
+
+/* Compare */
+.compare { display: grid; gap: 8px 10px; align-items: center; overflow-x: auto; background: var(--paper); padding: 12px; border-radius: var(--radius); box-shadow: var(--shadow); }
+.cmp-head { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); }
+.good { color: var(--green); }

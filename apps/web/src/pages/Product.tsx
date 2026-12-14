@@ -75,7 +75,8 @@ export function ProductPage() {
       <LocationPanel productId={pid} productName={p.name} />
 
       <section className="card">
-        <h2>{t('product.alternatives')}</h2>
+        <div className="row-link"><h2>{t('product.alternatives')}</h2>
+          {alts.data && alts.data.items.length > 0 && <Link className="btn small" to={`/compare?ids=${[pid, ...alts.data.items.slice(0, 2).map((a) => a.id)].join(',')}`}>⇆ {t('product.compareSide')}</Link>}</div>
         {alts.loading && <Loading />}
         {alts.data && alts.data.items.length === 0 && <p className="muted">{t('product.noAlternatives')}</p>}
         <div className="alt-list">

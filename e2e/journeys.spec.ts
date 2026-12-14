@@ -90,3 +90,11 @@ test('store map: add branch, draw zone, report location, route', async ({ page }
   await page.getByRole('button', { name: 'Opslaan' }).click();
   await expect(page.locator('.loc').first()).toContainText('Gang 3');
 });
+
+test('side-by-side compare from alternatives', async ({ page }) => {
+  await page.goto('/?q=heinz%20tomato%20ketchup');
+  await page.locator('.product-card .product-link').first().click();
+  await page.getByRole('link', { name: /Vergelijk/ }).click();
+  await expect(page.locator('.cmp-head')).toHaveCount(3);
+  await expect(page.locator('.compare .price').first()).toContainText('€');
+});
