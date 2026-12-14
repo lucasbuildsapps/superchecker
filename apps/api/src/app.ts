@@ -1,3 +1,4 @@
+import { CATEGORIES } from './lib/categories.js';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -58,8 +59,13 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
       sort: z.enum(['relevance', 'price', 'unit_price']).optional(),
       limit: z.coerce.number().int().min(1).max(60).optional(),
       offset: z.coerce.number().int().min(0).max(5000).optional(),
+      category: z.string().max(30).optional(),
     }).parse(req.query);
     return search(db, { ...q, retailers: q.retailers ? q.retailers.split(',').filter(Boolean) : [] });
+  });
+  app.get('/api/categories', async () => {
+    const counts = new Map((db.prepare('SELECT category_id id, COUNT(*) n FROM products WHERE retailer_count > 0 AND category_id IS NOT NULL GROUP BY 1').all() as { id: string; n: number }[]).map((r) => [r.id, r.n]));
+    return { categories: CATEGORIES.map((c) => ({ id: c.id, nl: c.nl, en: c.en, count: counts.get(c.id) ?? 0 })).filter((c) => c.count > 0) };
   });
   app.get('/api/suggest', async (req) => {
     const { q } = z.object({ q: z.string().max(100) }).parse(req.query);

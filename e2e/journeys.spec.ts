@@ -98,3 +98,10 @@ test('side-by-side compare from alternatives', async ({ page }) => {
   await expect(page.locator('.cmp-head')).toHaveCount(3);
   await expect(page.locator('.compare .price').first()).toContainText('€');
 });
+
+test('browse a category from the home page', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.categories .chip').first().click();
+  await expect(page.locator('.results .card, .results a').first()).toBeVisible();
+  await expect(page).toHaveURL(/cat=/);
+});

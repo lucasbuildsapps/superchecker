@@ -17,6 +17,9 @@ export function SearchPage() {
   const q = params.get('q') ?? '';
   const sort = (params.get('sort') ?? 'relevance') as 'relevance' | 'price' | 'unit_price';
   const onlyMine = params.get('mine') === '1';
+  const cat = params.get('cat') ?? '';
+  const active = Boolean(q || cat);
+  const [cats, setCats] = useState<{ id: string; nl: string; en: string; count: number }[]>([]);
   const [input, setInput] = useState(q);
   const [res, setRes] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -28,15 +31,19 @@ export function SearchPage() {
 
   useEffect(() => setInput(q), [q]);
   useEffect(() => {
-    if (!q) { setRes(null); return; }
+    api<{ categories: { id: string; nl: string; en: string; count: number }[] }>('/api/categories').then((d) => setCats(d.categories)).catch(() => setCats([]));
+  }, []);
+  const catQ = cat ? `&category=${encodeURIComponent(cat)}` : '';
+  useEffect(() => {
+    if (!active) { setRes(null); return; }
     let alive = true;
     setLoading(true); setError(false);
     const r = onlyMine && myRetailers.length ? `&retailers=${myRetailers.join(',')}` : '';
-    api<SearchResult>(`/api/search?q=${encodeURIComponent(q)}&sort=${sort}&limit=24${r}`)
+    api<SearchResult>(`/api/search?q=${encodeURIComponent(q)}&sort=${sort}&limit=24${r}${catQ}`)
       .then((d) => alive && setRes(d)).catch(() => alive && setError(true)).finally(() => alive && setLoading(false));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, sort, onlyMine, myRetailers.join(',')]);
+  }, [q, cat, sort, onlyMine, myRetailers.join(',')]);
 
   // autocomplete
   useEffect(() => {
@@ -62,7 +69,7 @@ export function SearchPage() {
   const loadMore = async () => {
     if (!res) return;
     const r = onlyMine && myRetailers.length ? `&retailers=${myRetailers.join(',')}` : '';
-    const more = await api<SearchResult>(`/api/search?q=${encodeURIComponent(q)}&sort=${sort}&limit=24&offset=${res.items.length}${r}`);
+    const more = await api<SearchResult>(`/api/search?q=${encodeURIComponent(q)}&sort=${sort}&limit=24&offset=${res.items.length}${r}${catQ}`);
     setRes({ ...res, items: [...res.items, ...more.items] });
   };
 
@@ -71,8 +78,8 @@ export function SearchPage() {
 
   return (
     <div className="page">
-      <header className={`hero${q ? ' compact' : ''}`}>
-        {!q && <><div className="brand"><img src="/icon.svg" alt="" width={36} height={36} /> <span>Mandje</span></div>
+      <header className={`hero${active ? ' compact' : ''}`}>
+        {!active && <><div className="brand"><img src="/icon.svg" alt="" width={36} height={36} /> <span>Mandje</span></div>
           <h1>{t('home.title')}</h1></>}
         <form className="searchbar" role="search" onSubmit={(e) => { e.preventDefault(); submit(input.trim()); }}>
           <input ref={inputRef} type="search" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('nav.search')} autoComplete="off" enterKeyHint="search" />
@@ -87,12 +94,18 @@ export function SearchPage() {
         </form>
       </header>
 
-      {!q && (
+      {!active && (
         <section>
           <p className="muted small">{t('search.examples')}:</p>
           <div className="chips-row wrap">
             {EXAMPLES[lang].map((ex) => <button key={ex} className="chip" onClick={() => submit(ex)}>{ex}</button>)}
           </div>
+          {cats.length > 0 && <>
+            <p className="muted small">{t('home.categories')}:</p>
+            <div className="chips-row wrap categories">
+              {cats.map((c) => <button key={c.id} className="chip" onClick={() => setParam('cat', c.id)}>{c[lang]}</button>)}
+            </div>
+          </>}
           {priceSource?.data_as_of && (
             <div className="card info-card">
               <p>{t('home.data', { n: storesWithPrices, date: fmtDate(priceSource.data_as_of) })}</p>
@@ -103,8 +116,15 @@ export function SearchPage() {
         </section>
       )}
 
-      {q && (
+      {active && (
         <section>
+          {cat && (
+            <div className="chips-row wrap">
+              <span className="chip soft">{t('search.category')}: {cats.find((c) => c.id === cat)?.[lang] ?? cat}
+                <button className="chip-x" aria-label={t('common.remove')} onClick={() => setParam('cat', null)}>×</button></span>
+              <span className="muted small">{t('search.categoryHint')}</span>
+            </div>
+          )}
           <div className="toolbar">
             <select value={sort} onChange={(e) => setParam('sort', e.target.value === 'relevance' ? null : e.target.value)} aria-label="sort">
               <option value="relevance">{t('search.sort.relevance')}</option>

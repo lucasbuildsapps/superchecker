@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { categorize, categorizeFromOffTags, categoryForQuery } from '../src/lib/categories.js';
 import { parseSize, unitPrice, parseSizeFromNameOrField } from '../src/lib/units.js';
 import { identityKey, normText, ownBrandOf, stripTrailingSize, coreName } from '../src/lib/normalize.js';
 import { parseQuery } from '../src/lib/query.js';
@@ -71,5 +72,19 @@ describe('parseQuery', () => {
     const q = parseQuery('peanut butter without added sugar');
     expect(q.diet).toEqual(['no_added_sugar']);
     expect(q.keywords).toEqual(['pindakaas']);
+  });
+});
+
+describe('categories', () => {
+  it('categorizes by name, compounds and OFF tags', () => {
+    expect(categorize('Jonge kaas plakken')).toBe('kaas');
+    expect(categorize('Volle melk')).toBe('zuivel');
+    expect(categorizeFromOffTags('en:beverages,en:alcoholic-beverages,en:beers')).toBe('alcohol');
+    expect(categorizeFromOffTags('en:dairies,en:cheeses')).toBe('kaas');
+    expect(categorizeFromOffTags(null)).toBeNull();
+  });
+  it('maps whole-query category words', () => {
+    expect(categoryForQuery(['cheese'])).toBe('kaas');
+    expect(categoryForQuery(['jonge', 'kaas'])).toBeNull();
   });
 });

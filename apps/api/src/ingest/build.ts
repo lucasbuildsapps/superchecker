@@ -11,6 +11,7 @@
  */
 import type { DB } from '../db/index.js';
 import { nowIso } from '../db/index.js';
+import { categorize, categorizeFromOffTags } from '../lib/categories.js';
 import { coreName, identityKey, normText, ownBrandOf, stripTrailingSize } from '../lib/normalize.js';
 
 interface OfferRow { id: number; retailer_id: string; retailer_ref: string; name: string; size_text: string | null; size_value: number | null; size_unit: string | null }
@@ -53,6 +54,7 @@ export function buildProducts(db: DB) {
       retailer_count = (SELECT COUNT(DISTINCT retailer_id) FROM offers o WHERE o.product_id = products.id AND o.active = 1)`);
 
   linkOpenFoodFacts(db);
+  assignCategories(db);
   rebuildSearchIndex(db);
   const stats = db.prepare(`SELECT COUNT(*) products, SUM(retailer_count > 1) multi, SUM(off_code IS NOT NULL) with_off FROM products WHERE retailer_count > 0`).get();
   console.log('[build] products', stats);
@@ -132,4 +134,44 @@ export function startsWithBrand(normName: string, brands: Set<string>): boolean 
     if (brands.has(words.slice(0, k).join(' '))) return true;
   }
   return false;
+}
+
+/**
+ * Category per product. Order of evidence: Open Food Facts category tags (when linked), then the
+ * brand's dominant OFF category (a brand like "Taksi" is all drinks), then name rules.
+ */
+export function assignCategories(db: DB) {
+  const rows = db.prepare(`SELECT p.id, p.core_name, p.name, op.categories_tags tags FROM products p
+    LEFT JOIN off_products op ON op.code = p.off_code WHERE p.retailer_count > 0`).all() as { id: number; core_name: string; name: string; tags: string | null }[];
+  const brandOf = (name: string) => normText(name).split(' ')[0] ?? '';
+  const off = new Map<number, string>();
+  const brandVotes = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    const c = categorizeFromOffTags(r.tags);
+    if (!c) continue;
+    off.set(r.id, c);
+    const b = brandOf(r.name);
+    if (!brandVotes.has(b)) brandVotes.set(b, new Map());
+    const m = brandVotes.get(b)!;
+    m.set(c, (m.get(c) ?? 0) + 1);
+  }
+  const brandCat = new Map<string, string>();
+  for (const [b, m] of brandVotes) {
+    const total = [...m.values()].reduce((a, n) => a + n, 0);
+    const [best, n] = [...m.entries()].sort((x, y) => y[1] - x[1])[0];
+    if (total >= 4 && n / total >= 0.8) brandCat.set(b, best);
+  }
+  const set = db.prepare('UPDATE products SET category_id = ? WHERE id = ?');
+  const stats = { off: 0, brand: 0, name: 0, none: 0 };
+  db.transaction(() => {
+    for (const r of rows) {
+      let c = off.get(r.id) ?? null;
+      if (c) stats.off++;
+      else if ((c = brandCat.get(brandOf(r.name)) ?? null)) stats.brand++;
+      else if ((c = categorize(r.core_name))) stats.name++;
+      else stats.none++;
+      set.run(c, r.id);
+    }
+  })();
+  console.log('[build] categories', stats);
 }

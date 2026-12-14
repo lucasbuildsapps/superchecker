@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS off_products (
 );
 CREATE INDEX IF NOT EXISTS off_match_key ON off_products(match_key);
 CREATE INDEX IF NOT EXISTS off_match_key_sorted ON off_products(match_key_sorted);
-CREATE INDEX IF NOT EXISTS off_match_key_name ON off_products(match_key_name);
 
 -- A canonical product: a cluster of retailer offers that we believe are the same item.
 CREATE TABLE IF NOT EXISTS products (

@@ -197,3 +197,4 @@ table { width: 100%; border-collapse: collapse; }
 .compare { display: grid; gap: 8px 10px; align-items: center; overflow-x: auto; background: var(--paper); padding: 12px; border-radius: var(--radius); box-shadow: var(--shadow); }
 .cmp-head { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); }
 .good { color: var(--green); }
+.chip-x { border: 0; background: transparent; margin-left: 4px; font-size: 1.1em; line-height: 1; cursor: pointer; color: inherit; padding: 0 2px; }

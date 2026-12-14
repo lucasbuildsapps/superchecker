@@ -7,3 +7,7 @@
 - Built API (search, products, alternatives, lists, optimizer, auth, stores/navigation, assistant) and the PWA.
 - Tests: 31 API/library tests, 4 Playwright journeys in Chrome, all passing.
 - Name chosen: **Mandje** (temporary, easy to change).
+
+## 2026-12-14, late evening
+- Categories: 20 shopping categories, assigned per product from Open Food Facts tags, then the brand's dominant OFF category, then name rules (~56% of products categorised; labelled as automatic in the UI). Used as a search filter (`category=`), a ranking boost for one-word category queries, and as browse chips on the home page. Older databases are migrated and categorised on boot.
+- Laptop deployment diagnosed: server fine, Windows network profile "Public" + node.exe block rules stop LAN access. Fix given to Lucas (Private profile + firewall rule for 8787).

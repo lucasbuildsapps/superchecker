@@ -1,3 +1,4 @@
+import { categoryById, categoryForQuery } from '../lib/categories.js';
 import type { DB } from '../db/index.js';
 import { parseQuery, type DietFlag, type ParsedQuery } from '../lib/query.js';
 import { normText } from '../lib/normalize.js';
@@ -8,9 +9,12 @@ export interface SearchOptions {
   limit?: number;
   offset?: number;
   sort?: 'relevance' | 'price' | 'unit_price';
+  /** Restrict to a category id from lib/categories. */
+  category?: string;
 }
 
 export interface ProductSummary {
+  category_id?: string | null;
   id: number;
   name: string;
   size_text: string | null;
@@ -53,16 +57,18 @@ export function search(db: DB, opts: SearchOptions) {
   const limit = Math.min(Math.max(opts.limit ?? 24, 1), 60);
   const offset = Math.max(opts.offset ?? 0, 0);
 
-  let result = runSearch(db, parsed, retailers, limit, offset, 'and', opts.sort);
+  const category = opts.category && categoryById(opts.category) ? opts.category : undefined;
+  const boostCategory = categoryForQuery(parsed.keywords);
+  let result = runSearch(db, parsed, retailers, limit, offset, 'and', opts.sort, category, boostCategory);
   let relaxed = false;
   if (result.items.length === 0 && parsed.keywords.length > 1 && offset === 0) {
-    result = runSearch(db, parsed, retailers, limit, offset, 'or', opts.sort);
+    result = runSearch(db, parsed, retailers, limit, offset, 'or', opts.sort, category, boostCategory);
     relaxed = true;
   }
-  return { query: opts.q, parsed, retailers, relaxed, ...result };
+  return { query: opts.q, parsed, retailers, category: category ?? null, relaxed, ...result };
 }
 
-function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: number, offset: number, mode: 'and' | 'or', sortOpt?: string) {
+function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: number, offset: number, mode: 'and' | 'or', sortOpt?: string, category?: string, boostCategory?: string | null) {
   const params: unknown[] = [];
   const where: string[] = ['p.retailer_count > 0'];
   const fts = ftsQuery(parsed.keywords, mode);
@@ -80,6 +86,10 @@ function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: numb
   if (retailers.length) {
     where.push(`EXISTS (SELECT 1 FROM offers o WHERE o.product_id = p.id AND o.active = 1 ${retailerIn})`);
     params.push(...retailers);
+  }
+  if (category) {
+    where.push('p.category_id = ?');
+    params.push(category);
   }
   if (parsed.maxPriceCents) {
     where.push(`${priceExpr} <= ?`);
@@ -102,7 +112,7 @@ function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: numb
     }
     where.push(`(${ors.join(' OR ')})`);
   }
-  if (!fts && !parsed.maxPriceCents && !parsed.diet.length && !parsed.maxKcal && !retailers.length) {
+  if (!fts && !parsed.maxPriceCents && !parsed.diet.length && !parsed.maxKcal && !retailers.length && !category) {
     return { items: [] as ProductSummary[], total: 0 };
   }
 
@@ -122,12 +132,13 @@ function runSearch(db: DB, parsed: ParsedQuery, retailers: string[], limit: numb
           - (substr(' ' || lower(p.core_name), -length(?)) = ?) * (CASE WHEN length(p.core_name) - length(replace(p.core_name, ' ', '')) <= 2 THEN 3 ELSE 1 END)
           - (lower(p.core_name) = ?) * 3 + (p.size_value IS NULL) * 0.5
           + (instr(p.core_name, '-') > 0 OR instr(' ' || lower(p.core_name) || ' ', ' met ') > 0) * 1.5
+          - (p.category_id IS NOT NULL AND p.category_id = ?) * 3
           - min(p.retailer_count, 6) * 0.5 - (op.code IS NOT NULL) * 0.3 + length(p.core_name) * 0.03 ASC`;
-        orderParams.push(` ${phrase} `, phrase, ` ${phrase}`, ` ${phrase}`, phrase);
+        orderParams.push(` ${phrase} `, phrase, ` ${phrase}`, ` ${phrase}`, phrase, boostCategory ?? '');
       } else order = 'p.retailer_count DESC, price_cents ASC';
   }
 
-  const sql = `SELECT p.id, p.name, p.size_text, p.own_brand, p.retailer_count, p.max_price_cents, p.unit_basis,
+  const sql = `SELECT p.id, p.name, p.size_text, p.own_brand, p.retailer_count, p.max_price_cents, p.unit_basis, p.category_id,
       ${priceExpr} AS price_cents, ${unitExpr} AS unit_price_cents,
       op.image_small_url AS image_url, op.nutriscore, op.energy_kcal, op.protein, op.sugars
     FROM ${from} LEFT JOIN off_products op ON op.code = p.off_code
