@@ -215,3 +215,23 @@ CREATE TABLE IF NOT EXISTS location_votes (
   created_at TEXT NOT NULL,
   PRIMARY KEY (location_id, user_id)
 );
+
+-- Recipes are written by users themselves (no third-party recipe content is copied).
+CREATE TABLE IF NOT EXISTS recipes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  servings INTEGER NOT NULL DEFAULT 2,
+  instructions TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recipes_user ON recipes(user_id);
+CREATE TABLE IF NOT EXISTS recipe_items (
+  id TEXT PRIMARY KEY,
+  recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,                 -- the ingredient line as the user wrote it
+  product_id INTEGER REFERENCES products(id), -- optional: a product the user picked
+  packs INTEGER NOT NULL DEFAULT 1,
+  position INTEGER NOT NULL DEFAULT 0
+);

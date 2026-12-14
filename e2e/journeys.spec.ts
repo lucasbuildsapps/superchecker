@@ -105,3 +105,16 @@ test('browse a category from the home page', async ({ page }) => {
   await expect(page.locator('.results .card, .results a').first()).toBeVisible();
   await expect(page).toHaveURL(/cat=/);
 });
+
+test('recipe: write it, see cost per store, add to a list', async ({ page }) => {
+  await page.goto('/recipes/new');
+  await page.getByLabel(/Naam|Name/).fill('Pasta test');
+  await page.locator('textarea').first().fill('500 g rundergehakt\n1 ui\n400 g spaghetti');
+  await page.getByRole('button', { name: /Opslaan|Save/ }).click();
+  await expect(page.locator('h1')).toHaveText('Pasta test');
+  await expect(page.locator('.table tbody tr').first()).toBeVisible();
+  await expect(page.locator('.card .row-between').first()).toBeVisible();
+  await page.getByRole('button', { name: /Toevoegen|Add/ }).click();
+  await expect(page).toHaveURL(/\/lists\//);
+  await expect(page.getByText(/rundergehakt/i).first()).toBeVisible();
+});

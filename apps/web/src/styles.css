@@ -198,3 +198,10 @@ table { width: 100%; border-collapse: collapse; }
 .cmp-head { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); }
 .good { color: var(--green); }
 .chip-x { border: 0; background: transparent; margin-left: 4px; font-size: 1.1em; line-height: 1; cursor: pointer; color: inherit; padding: 0 2px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.field input, .field textarea { font-weight: 400; }
+.table td, .table th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; font-size: 0.9rem; }
+.table th { font-size: 0.75rem; color: var(--muted, #6b6b6b); font-weight: 600; }
+.table tr.sel td { background: #f2f8f4; }
+.row-between { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-top: 4px; }
+.btn.danger { color: #b3261e; border-color: #e8c4c1; margin-top: 16px; }

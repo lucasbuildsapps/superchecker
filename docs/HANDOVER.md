@@ -12,6 +12,7 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Alternatives with a reason (own brand, cheaper per kg/l, better Nutri-Score, less sugar...), plus a side-by-side compare.
 - Shopping lists: several lists, quantities, ticking items off, free-text items. The **optimizer** finds the cheapest single store or a two-store split, optionally with similar products (clearly labelled).
 - Accounts: works anonymously straight away, and you can register later. Lists and favourites move with you.
+- **Recipes**: write your own recipe (one ingredient per line). Mandje finds the best matching product at each supermarket, counts whole packs ("500 g gehakt" = 2 × 300 g) and shows the cost per store and per person, labelled as an estimate. One tap puts everything on a list.
 - Barcode scan (camera or typing the code).
 - Store maps: add a branch, draw departments, report where a product is (community data with votes), and get a walking route. **No maps were made up**: everything there is entered by users.
 - The AI assistant works without a key in "local" mode (search and lists). With an `ANTHROPIC_API_KEY` it uses Claude with database tools (not tested live yet).
@@ -28,7 +29,7 @@ Product information comes from Open Food Facts (ODbL, about 115,000 Dutch produc
 - Phone access to the laptop: a firewall (most likely McAfee) is blocking it. The fix is in the thread.
 - Promotions/bonus prices, Aldi/Picnic/Ekoplaza.
 - Store maps start empty (community input needed). Store branches aren't loaded from OpenStreetMap yet.
-- The AI assistant with Claude hasn't been tested live (needs a key). There's no recipe database.
+- The AI assistant with Claude hasn't been tested live (needs a key). Recipes are your own; there's no built-in recipe database or weekly meal planner yet.
 - The Docker/Fly deployment is ready but couldn't be tested here.
 - Categories are about 75–80% correct. Single-word searches are good but not perfect.
 
@@ -48,8 +49,8 @@ None required. Optional: `ANTHROPIC_API_KEY` (AI assistant), `FLY_API_TOKEN` (cl
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
-- 34 unit/API tests (vitest) pass, and so does the typecheck.
-- 6 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories.
+- 38 unit/API tests (vitest) pass, and so does the typecheck.
+- 7 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list.
 
 ## Next 10 priorities
 1. Fix phone access (McAfee) and move to the home server so it's always on.
@@ -57,7 +58,7 @@ Running on Lucas's laptop (only while it's on). The next step is the home server
 3. Load store branches from OpenStreetMap (address, opening hours) for the store maps.
 4. Better ranking for single-word searches, using click data.
 5. Turn on the AI assistant with a key and test it on real questions.
-6. Recipes: an open recipe dataset with ingredient costs via the optimizer.
+6. Weekly meal planner on top of recipes, plus an open-licensed recipe collection.
 7. Price alerts for favourites (price drops), push notifications in the PWA.
 8. Rate limiting, moderation of community store data, backups.
 9. Privacy-friendly analytics and a privacy statement (GDPR).

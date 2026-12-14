@@ -12,6 +12,7 @@ export function MorePage() {
       <h1>{t('nav.more')}</h1>
       <div className="stack">
         <Link className="card row-link" to="/stores"><span>🗺 {t('more.stores')}</span><span>›</span></Link>
+        <Link className="card row-link" to="/recipes"><span>🍲 {t('more.recipes')}</span><span>›</span></Link>
         <Link className="card row-link" to="/favourites"><span>☆ {t('more.favourites')}</span><span>›</span></Link>
         <Link className="card row-link" to="/account"><span>👤 {t('more.account')}</span><span>›</span></Link>
         <Link className="card row-link" to="/data"><span>ⓘ {t('more.data')}</span><span>›</span></Link>

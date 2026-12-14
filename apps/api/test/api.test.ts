@@ -169,3 +169,30 @@ describe('rate limit', () => {
     await app.close();
   });
 });
+
+describe('recipes', () => {
+  it('estimates cost per store and adds ingredients to a new list', async () => {
+    const app = buildApp(fixture(), { serveWeb: false });
+    const me = await app.inject({ url: '/api/me' });
+    const h = { cookie: `mandje_session=${me.cookies.find((c) => c.name === 'mandje_session')!.value}` };
+    const created = await app.inject({ method: 'POST', url: '/api/recipes', headers: h, payload: {
+      name: 'Ontbijt', servings: 2, items: [{ text: '1 pot pindakaas' }, { text: '1 l lactofree melk', packs: 2 }, { text: 'onbekend ingrediënt xyz' }] } });
+    expect(created.statusCode).toBe(200);
+    const r = created.json();
+    expect(r.items).toHaveLength(3);
+    const ah = r.totals.find((t: { retailer_id: string }) => t.retailer_id === 'ah');
+    // AH: cheapest pindakaas match + 2 × lactofree milk; the unknown ingredient is missing everywhere
+    expect(ah.found).toBe(2);
+    expect(ah.missing).toBe(1);
+    expect(ah.total_cents).toBeGreaterThanOrEqual(2 * 199 + 199);
+    // other users can't read it
+    const other = await app.inject({ url: `/api/recipes/${r.id}` });
+    expect(other.statusCode).toBe(404);
+    const toList = (await app.inject({ method: 'POST', url: `/api/recipes/${r.id}/to-list`, headers: h, payload: {} })).json();
+    expect(toList.added).toBe(3);
+    const list = (await app.inject({ url: `/api/lists/${toList.list_id}`, headers: h })).json();
+    expect(list.items.filter((i: { product_id: number | null }) => i.product_id)).toHaveLength(2);
+    expect(list.items.find((i: { free_text: string | null }) => i.free_text === 'onbekend ingrediënt xyz')).toBeTruthy();
+    await app.close();
+  });
+});

@@ -23,7 +23,8 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 - ✅ Natural-language query parsing (NL/EN, price, kcal, diets, retailers)
 - ✅ Basket optimizer (single vs two-store split, trip cost, optional labelled equivalents)
 - 🟡 AI assistant: Claude provider implemented with database tools; needs `ANTHROPIC_API_KEY` to activate and be tested live
-- ⬜ Recipes and meal planning (assistant can do it with AI key; no recipe database yet)
+- ✅ Recipes: user-written, ingredient cost per supermarket (pack-size aware, labelled estimate), add to list
+- ⬜ Meal planning across the week; open recipe database
 
 ## P3 Differentiation
 - ✅ Barcode scanning (BarcodeDetector + ZXing fallback, manual entry)

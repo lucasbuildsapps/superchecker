@@ -11,6 +11,7 @@ import { MorePage, AccountPage, DataPage, FavouritesPage } from './pages/More';
 import { AssistantPage } from './pages/Assistant';
 import { StoresPage, StorePage } from './pages/Stores';
 import { ComparePage } from './pages/Compare';
+import { RecipesPage, RecipePage, RecipeEditPage } from './pages/Recipes';
 import './styles.css';
 
 const ScanPage = lazy(() => import('./pages/Scan'));
@@ -50,6 +51,10 @@ function Shell() {
             <Route path="/favourites" element={<FavouritesPage />} />
             <Route path="/data" element={<DataPage />} />
             <Route path="/compare" element={<ComparePage />} />
+            <Route path="/recipes" element={<RecipesPage />} />
+            <Route path="/recipes/new" element={<RecipeEditPage />} />
+            <Route path="/recipes/:id" element={<RecipePage />} />
+            <Route path="/recipes/:id/edit" element={<RecipeEditPage />} />
             <Route path="/stores" element={<StoresPage />} />
             <Route path="/stores/:id" element={<StorePage />} />
             <Route path="*" element={<SearchPage />} />

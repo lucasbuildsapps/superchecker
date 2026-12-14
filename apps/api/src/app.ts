@@ -11,6 +11,7 @@ import { search, suggest } from './services/search.js';
 import { getAlternatives, getByBarcode, getProduct } from './services/products.js';
 import { AuthError, createAnonymousUser, createSession, deleteSession, login, register, updateUser, userFromToken, type User } from './services/users.js';
 import * as lists from './services/lists.js';
+import * as recipes from './services/recipes.js';
 import * as stores from './services/stores.js';
 import { getProvider, type AssistantMessage } from './services/assistant.js';
 
@@ -171,6 +172,45 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
     const u = ensureUser(req, reply);
     return db.prepare(`SELECT p.id, p.name, p.size_text, p.min_price_cents AS price_cents, p.retailer_count, op.image_small_url AS image_url
       FROM favourites f JOIN products p ON p.id = f.product_id LEFT JOIN off_products op ON op.code = p.off_code WHERE f.user_id = ? ORDER BY f.created_at DESC`).all(u.id);
+  });
+
+  // ---------- recipes ----------
+  const recipeBody = z.object({
+    name: z.string().trim().min(1).max(120),
+    servings: z.coerce.number().int().min(1).max(50).optional(),
+    instructions: z.string().max(8000).nullish(),
+    items: z.array(z.object({ text: z.string().max(160), product_id: z.number().int().positive().nullish(), packs: z.number().int().min(1).max(20).optional() })).max(60),
+  });
+  const ownRecipe = (req: FastifyRequest, reply: FastifyReply) => {
+    const u = ensureUser(req, reply);
+    const { id } = listParam.parse(req.params);
+    if (!recipes.ownsRecipe(db, u.id, id)) { reply.status(404).send({ error: 'not_found' }); return null; }
+    return { u, id };
+  };
+  app.get('/api/recipes', async (req, reply) => recipes.listRecipes(db, ensureUser(req, reply).id));
+  app.post('/api/recipes', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const id = recipes.saveRecipe(db, u.id, recipeBody.parse(req.body));
+    return recipes.getRecipe(db, id);
+  });
+  app.get('/api/recipes/:id', async (req, reply) => { const o = ownRecipe(req, reply); return o && recipes.getRecipe(db, o.id); });
+  app.put('/api/recipes/:id', async (req, reply) => {
+    const o = ownRecipe(req, reply); if (!o) return;
+    recipes.saveRecipe(db, o.u.id, recipeBody.parse(req.body), o.id);
+    return recipes.getRecipe(db, o.id);
+  });
+  app.delete('/api/recipes/:id', async (req, reply) => { const o = ownRecipe(req, reply); if (!o) return; recipes.deleteRecipe(db, o.id); return { ok: true }; });
+  app.post('/api/recipes/:id/to-list', async (req, reply) => {
+    const o = ownRecipe(req, reply); if (!o) return;
+    const body = z.object({ list_id: z.string().uuid().optional(), retailer: z.string().max(20).optional() }).parse(req.body ?? {});
+    let listId = body.list_id;
+    if (listId && !lists.ownsList(db, o.u.id, listId)) return reply.status(404).send({ error: 'list_not_found' });
+    if (!listId) {
+      const name = (db.prepare('SELECT name FROM recipes WHERE id = ?').get(o.id) as { name: string }).name;
+      listId = (lists.createList(db, o.u.id, name) as unknown as { id: string }).id;
+    }
+    const added = recipes.recipeToList(db, o.id, listId, body.retailer);
+    return { list_id: listId, added };
   });
 
   // ---------- lists ----------

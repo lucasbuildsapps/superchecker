@@ -88,3 +88,25 @@ describe('categories', () => {
     expect(categoryForQuery(['jonge', 'kaas'])).toBeNull();
   });
 });
+
+describe('ingredientQuery', () => {
+  it('strips quantities and units', async () => {
+    const { ingredientQuery } = await import('../src/services/recipes.js');
+    expect(ingredientQuery('500 g gehakt')).toBe('gehakt');
+    expect(ingredientQuery('2 teentjes knoflook, fijngesneden')).toBe('knoflook');
+    expect(ingredientQuery('1 blik tomatenblokjes (400 g)')).toBe('tomatenblokjes');
+    expect(ingredientQuery('snufje zout')).toBe('zout');
+    expect(ingredientQuery('spaghetti')).toBe('spaghetti');
+    expect(ingredientQuery('3 el olijfolie')).toBe('olijfolie');
+  });
+});
+
+describe('neededAmount', () => {
+  it('parses weights and volumes at the start of an ingredient line', async () => {
+    const { neededAmount } = await import('../src/services/recipes.js');
+    expect(neededAmount('500 g gehakt')).toEqual({ value: 500, unit: 'g' });
+    expect(neededAmount('1,5 kg aardappelen')).toEqual({ value: 1500, unit: 'g' });
+    expect(neededAmount('2 dl room')).toEqual({ value: 200, unit: 'ml' });
+    expect(neededAmount('1 ui')).toBeNull();
+  });
+});
