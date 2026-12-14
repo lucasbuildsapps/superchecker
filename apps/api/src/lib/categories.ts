@@ -6,6 +6,9 @@
  */
 import { normText } from './normalize.js';
 
+/** Bump when the rules change, so existing databases are re-categorised on the next boot. */
+export const CATEGORY_RULES_VERSION = 2;
+
 export interface Category { id: string; nl: string; en: string; words: string[]; suffixes?: string[]; exclude?: string[] }
 
 // Order matters: earlier categories win.

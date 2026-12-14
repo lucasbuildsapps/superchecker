@@ -11,7 +11,7 @@
  */
 import type { DB } from '../db/index.js';
 import { nowIso } from '../db/index.js';
-import { categorize, categorizeFromOffTags } from '../lib/categories.js';
+import { CATEGORY_RULES_VERSION, categorize, categorizeFromOffTags } from '../lib/categories.js';
 import { coreName, identityKey, normText, ownBrandOf, stripTrailingSize } from '../lib/normalize.js';
 
 interface OfferRow { id: number; retailer_id: string; retailer_ref: string; name: string; size_text: string | null; size_value: number | null; size_unit: string | null }
@@ -173,5 +173,6 @@ export function assignCategories(db: DB) {
       set.run(c, r.id);
     }
   })();
+  db.pragma(`user_version = ${CATEGORY_RULES_VERSION}`);
   console.log('[build] categories', stats);
 }

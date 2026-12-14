@@ -1,4 +1,5 @@
 import { assignCategories } from './ingest/build.js';
+import { CATEGORY_RULES_VERSION } from './lib/categories.js';
 /**
  * In-process data refresh for single-server deployments:
  *  - on boot, if the database has no products, run the full ingest;
@@ -30,9 +31,12 @@ export function startScheduler(db: DB, log: (m: string) => void = console.log) {
   if (process.env.DISABLE_SCHEDULER === '1') return;
   const count = (db.prepare('SELECT COUNT(*) c FROM products').get() as { c: number }).c;
   if (!count) runIngest([], log);
-  else if (!(db.prepare('SELECT 1 FROM products WHERE category_id IS NOT NULL LIMIT 1').get())) {
-    // database from an older version: fill in categories once (takes a few seconds)
-    setTimeout(() => { try { assignCategories(db); log('[scheduler] categories assigned'); } catch (e) { log(`[scheduler] categories failed: ${e}`); } }, 2000).unref();
+  else if ((db.pragma('user_version', { simple: true }) as number) < CATEGORY_RULES_VERSION) {
+    // categories missing or made by older rules: (re)assign once, takes a few seconds
+    setTimeout(() => {
+      try { assignCategories(db); db.pragma(`user_version = ${CATEGORY_RULES_VERSION}`); log('[scheduler] categories assigned'); }
+      catch (e) { log(`[scheduler] categories failed: ${e}`); }
+    }, 2000).unref();
   }
   let lastRun = '';
   setInterval(() => {
