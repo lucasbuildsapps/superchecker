@@ -32,7 +32,7 @@ const DIET_SQL: Record<DietFlag, { off?: string; name?: string[] }> = {
   high_protein: { off: 'op.protein >= 10', name: ['protein', 'proteine', 'eiwit', 'high protein'] },
   low_sugar: { off: 'op.sugars <= 5', name: ['suikervrij', 'zonder suiker', 'sugar free', 'zero', '0% suiker'] },
   no_added_sugar: { off: "op.labels_tags LIKE '%en:no-added-sugar%'", name: ['zonder toegevoegde suiker', 'zonder toegevoegd suiker', 'ongezoet', 'naturel'] },
-  lactose_free: { off: "(op.labels_tags LIKE '%en:no-lactose%' OR op.labels_tags LIKE '%lactose-free%')", name: ['lactosevrij', 'lactose vrij', 'lactose free', 'haverdrank', 'sojadrank', 'amandeldrank'] },
+  lactose_free: { off: "(op.labels_tags LIKE '%en:no-lactose%' OR op.labels_tags LIKE '%lactose-free%')", name: ['lactosevrij', 'lactose vrij', 'lactose free', 'lactofree', 'haverdrank', 'sojadrank', 'amandeldrank'] },
   gluten_free: { off: "op.labels_tags LIKE '%en:no-gluten%'", name: ['glutenvrij', 'gluten free', 'zonder gluten'] },
   vegan: { off: "op.labels_tags LIKE '%en:vegan%'", name: ['vegan', 'plantaardig', 'plant based'] },
   vegetarian: { off: "(op.labels_tags LIKE '%en:vegetarian%' OR op.labels_tags LIKE '%en:vegan%')", name: ['vegetarisch', 'vegetarian', 'vegan', 'veggie'] },

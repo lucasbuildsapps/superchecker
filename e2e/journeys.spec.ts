@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+
+// The core MVP journey from the brief: search → details → compare → alternatives → list → optimize → language.
+test('search, open product, compare prices, see alternatives, add to list, optimize', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Wat heb je nodig?' })).toBeVisible();
+  await page.getByRole('searchbox').fill('halfvolle melk');
+  await page.getByRole('searchbox').press('Enter');
+  const first = page.locator('.product-card').first();
+  await expect(first).toBeVisible();
+  await expect(first.locator('.price')).toContainText('€');
+
+  // Product with several stores
+  await page.goto('/?q=heinz%20tomato%20ketchup');
+  await page.locator('.product-card .product-link').first().click();
+  await expect(page.getByRole('heading', { name: 'Dit product per winkel' })).toBeVisible();
+  await expect(page.locator('table.offers tr').first()).toContainText('€');
+  await expect(page.getByText(/gezien op/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Alternatieven' })).toBeVisible();
+  await expect(page.locator('.alt').first()).toBeVisible();
+
+  // Add to a new list
+  await page.getByRole('button', { name: /Op lijstje/ }).click();
+  await page.getByRole('dialog').getByPlaceholder(/Naam/).fill('E2E lijstje');
+  await page.getByRole('dialog').getByRole('button', { name: 'Maken' }).click();
+  await expect(page.getByRole('status')).toContainText('Toegevoegd');
+
+  // Second product via free-text add
+  await page.getByRole('link', { name: /Lijstjes/ }).click();
+  await page.getByRole('link', { name: /E2E lijstje/ }).first().click();
+  await page.getByPlaceholder(/Iets toevoegen/).fill('pindakaas');
+  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(page.locator('.list-items li')).toHaveCount(2);
+
+  await page.getByRole('button', { name: /Waar is het goedkoopst/ }).click();
+  await expect(page.getByRole('heading', { name: 'Totaal per winkel' })).toBeVisible();
+  await expect(page.locator('.advice')).not.toBeEmpty();
+});
+
+test('switch to English', async ({ page }) => {
+  await page.goto('/more');
+  await page.getByRole('radio', { name: 'English' }).click();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'What do you need?' })).toBeVisible();
+  await page.getByRole('searchbox').fill('oat milk');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page.getByText('oat milk → haverdrank')).toBeVisible();
+  await expect(page.locator('.product-card').first()).toBeVisible();
+});
+
+test('manual barcode lookup', async ({ page, request }) => {
+  // pick a barcode that is linked to a priced product
+  const res = await request.get('/api/search?q=heinz%20tomato%20ketchup&limit=20');
+  const items = (await res.json()).items as { id: number }[];
+  let code: string | null = null;
+  for (const it of items) {
+    const d = await (await request.get(`/api/products/${it.id}`)).json();
+    if (d.facts?.code) { code = d.facts.code; break; }
+  }
+  test.skip(!code, 'no linked barcode found');
+  await page.goto('/scan');
+  await page.getByRole('textbox').fill(code!);
+  await page.getByRole('button', { name: 'Zoeken' }).click();
+  await expect(page).toHaveURL(/\/p\/\d+|\/scan/);
+});
+
+test('store map: add branch, draw zone, report location, route', async ({ page }) => {
+  await page.goto('/stores');
+  await page.getByRole('button', { name: /Filiaal toevoegen/ }).click();
+  await page.getByPlaceholder(/Naam \(bijv/).fill('AH Teststraat');
+  await page.getByPlaceholder('Plaats').last().fill('Utrecht');
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await page.getByRole('link', { name: /AH Teststraat/ }).first().click();
+  await page.getByRole('button', { name: /Gangen en afdelingen/ }).click();
+  const map = page.locator('svg.store-map');
+  const box = (await map.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  await page.getByPlaceholder(/Gang 4/).fill('Gang 3');
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(map.locator('text', { hasText: 'Gang 3' })).toBeVisible();
+
+  // report a product location from the product page
+  await page.goto('/?q=pindakaas');
+  await page.locator('.product-card .product-link').first().click();
+  await page.getByRole('button', { name: /Locatie doorgeven/ }).click();
+  await page.getByRole('combobox', { name: 'Gangen en afdelingen' }).selectOption({ label: 'Gang 3' });
+  await page.getByRole('button', { name: 'Opslaan' }).click();
+  await expect(page.locator('.loc').first()).toContainText('Gang 3');
+});

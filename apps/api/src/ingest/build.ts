@@ -74,6 +74,8 @@ export function linkOpenFoodFacts(db: DB) {
     ORDER BY (energy_kcal IS NOT NULL) DESC, (image_url IS NOT NULL) DESC, last_modified DESC LIMIT 1`);
   const byName = db.prepare(`SELECT code FROM off_products WHERE match_key_name = ? AND energy_kcal IS NOT NULL
     ORDER BY (ingredients IS NOT NULL) DESC, (image_url IS NOT NULL) DESC, last_modified DESC LIMIT 1`);
+  // A record without nutrition or ingredients adds nothing for the user; skip it so a richer record can match.
+  const hasFacts = db.prepare('SELECT 1 FROM off_products WHERE code = ? AND (energy_kcal IS NOT NULL OR ingredients IS NOT NULL)').pluck();
   const set = db.prepare('UPDATE products SET off_code = ?, off_match_method = ?, off_match_confidence = ?, category = (SELECT categories FROM off_products WHERE code = ?) WHERE id = ?');
   let exact = 0, tokens = 0, nameOnly = 0;
   db.transaction(() => {
@@ -88,12 +90,15 @@ export function linkOpenFoodFacts(db: DB) {
       }
       const sizeKey = `${p.size_value}${p.size_unit}`;
       const e = byKey.get(`${n}|${sizeKey}`) as { code: string } | undefined;
-      if (e) { set.run(e.code, 'brand_name_size_exact', 0.9, e.code, p.id); exact++; continue; }
+      if (e && hasFacts.get(e.code)) { set.run(e.code, 'brand_name_size_exact', 0.9, e.code, p.id); exact++; continue; }
       const sorted = `${Array.from(new Set(n.split(' '))).sort().join(' ')}|${sizeKey}`;
       const t = bySorted.get(sorted) as { code: string } | undefined;
-      if (t) { set.run(t.code, 'brand_name_size_tokens', 0.75, t.code, p.id); tokens++; continue; }
+      if (t && hasFacts.get(t.code)) { set.run(t.code, 'brand_name_size_tokens', 0.75, t.code, p.id); tokens++; continue; }
       const nm = byName.get(n) as { code: string } | undefined;
-      if (nm) { set.run(nm.code, 'brand_name_only', 0.6, nm.code, p.id); nameOnly++; }
+      if (nm) { set.run(nm.code, 'brand_name_only', 0.6, nm.code, p.id); nameOnly++; continue; }
+      // Fall back to a same-size record without facts: still gives barcode and photo.
+      const bare = e ?? t;
+      if (bare) { set.run(bare.code, e ? 'brand_name_size_exact' : 'brand_name_size_tokens', e ? 0.9 : 0.75, bare.code, p.id); exact++; }
     }
   })();
   console.log(`[build] OFF links: exact=${exact} token=${tokens} name_only=${nameOnly}`);

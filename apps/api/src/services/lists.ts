@@ -83,7 +83,7 @@ export function optimizeList(db: DB, userId: string, listId: string, opts: { ret
   const extraTrip = opts.extraTripCents ?? 250;
   const items = list.items.filter((i) => i.product_id);
   const unpriced = list.items.filter((i) => !i.product_id).map((i) => ({ id: i.id, name: i.free_text }));
-  const retailerRows = db.prepare(`SELECT id, name FROM retailers WHERE coverage_status = 'prices' ORDER BY sort_order`).all() as { id: string; name: string }[];
+  const retailerRows = db.prepare(`SELECT id, name FROM retailers r WHERE EXISTS (SELECT 1 FROM offers o WHERE o.retailer_id = r.id AND o.active = 1) ORDER BY sort_order`).all() as { id: string; name: string }[];
   const allowed = opts.retailers?.length ? retailerRows.filter((r) => opts.retailers!.includes(r.id)) : retailerRows;
   const priceStmt = db.prepare('SELECT retailer_id, MIN(price_cents) price, MAX(observed_at) observed_at FROM offers WHERE product_id = ? AND active = 1 GROUP BY retailer_id');
 

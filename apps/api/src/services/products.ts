@@ -43,21 +43,28 @@ export function getAlternatives(db: DB, id: number, limit = 12) {
   if (!words.length) return { base, items: [] };
   // Drop the brand word(s) for branded products so own-brand equivalents can match:
   // try with all words, then without the first word.
-  const attempts = [words, words.slice(1)].filter((w) => w.length > 0);
-  const seen = new Set<number>([id]);
-  const rows: AltRow[] = [];
-  for (const w of attempts) {
+  // Two candidate pools: same words (often same brand), and words minus the first one
+  // (usually the brand) so own-brand equivalents and other brands surface too.
+  const brandWord = words[0];
+  const pools: AltRow[][] = [];
+  for (const w of [words, words.slice(1)]) {
+    if (!w.length) { pools.push([]); continue; }
     const q = w.slice(0, 5).map((t) => `"${t}"*`).join(' ');
-    const found = db.prepare(`SELECT p.id, p.name, p.size_text, p.own_brand, p.size_unit, p.size_value, p.min_price_cents AS price_cents,
-        p.min_unit_price_cents AS unit_price_cents, p.unit_basis, p.retailer_count,
+    const args: unknown[] = [`{core_name}: (${q})`];
+    if (base.size_unit) args.push(base.size_unit);
+    pools.push(db.prepare(`SELECT p.id, p.name, p.size_text, p.own_brand, p.size_unit, p.size_value, p.min_price_cents AS price_cents,
+        p.min_unit_price_cents AS unit_price_cents, p.unit_basis, p.retailer_count, p.core_name,
         op.image_small_url AS image_url, op.nutriscore, op.sugars, op.protein, op.energy_kcal, op.salt, op.saturated_fat
       FROM products_fts f JOIN products p ON p.id = f.rowid LEFT JOIN off_products op ON op.code = p.off_code
       WHERE products_fts MATCH ? AND p.retailer_count > 0 ${base.size_unit ? 'AND p.size_unit = ?' : ''}
-      ORDER BY bm25(products_fts, 1.0, 6.0, 0.5) LIMIT 60`).all(...(base.size_unit ? [`{core_name}: (${q})`, base.size_unit] : [`{core_name}: (${q})`])) as AltRow[];
-    for (const r of found) if (!seen.has(r.id)) { seen.add(r.id); rows.push(r); }
-    if (rows.length >= limit * 2) break;
+      ORDER BY bm25(products_fts, 1.0, 6.0, 0.5) LIMIT 40`).all(...args) as (AltRow & { core_name: string })[]);
   }
-
+  const seen = new Set<number>([id]);
+  const rows: AltRow[] = [];
+  const same = pools[0], other = (pools[1] as (AltRow & { core_name: string })[]).filter((r) => !normText(r.name).startsWith(brandWord + ' '));
+  for (let i = 0; i < Math.max(same.length, other.length); i++) {
+    for (const r of [other[i], same[i]]) if (r && !seen.has(r.id)) { seen.add(r.id); rows.push(r); }
+  }
   const items = rows.map((r) => {
     const reasons: { code: string; detail?: string }[] = [];
     if (r.own_brand) reasons.push({ code: 'own_brand', detail: r.own_brand });
