@@ -11,7 +11,7 @@
  */
 import type { DB } from '../db/index.js';
 import { nowIso } from '../db/index.js';
-import { CATEGORY_RULES_VERSION, categorize, categorizeFromOffTags } from '../lib/categories.js';
+import { CATEGORY_RULES_VERSION, brandCategory, categorize, categorizeFromOffTags } from '../lib/categories.js';
 import { coreName, identityKey, normText, ownBrandOf, stripTrailingSize } from '../lib/normalize.js';
 
 interface OfferRow { id: number; retailer_id: string; retailer_ref: string; name: string; size_text: string | null; size_value: number | null; size_unit: string | null }
@@ -167,6 +167,7 @@ export function assignCategories(db: DB) {
     for (const r of rows) {
       let c = off.get(r.id) ?? null;
       if (c) stats.off++;
+      else if ((c = brandCategory(normText(r.name)))) stats.brand++;
       else if ((c = brandCat.get(brandOf(r.name)) ?? null)) stats.brand++;
       else if ((c = categorize(r.core_name))) stats.name++;
       else stats.none++;

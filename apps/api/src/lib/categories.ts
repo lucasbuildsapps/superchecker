@@ -7,7 +7,7 @@
 import { normText } from './normalize.js';
 
 /** Bump when the rules change, so existing databases are re-categorised on the next boot. */
-export const CATEGORY_RULES_VERSION = 2;
+export const CATEGORY_RULES_VERSION = 3;
 
 export interface Category { id: string; nl: string; en: string; words: string[]; suffixes?: string[]; exclude?: string[] }
 
@@ -63,7 +63,7 @@ export function categoryForQuery(keywords: string[]): string | null {
   for (const c of CATEGORIES) {
     if (normText(c.nl) === q || normText(c.en) === q || c.id === q) return c.id;
   }
-  const single: Record<string, string> = { kaas: 'kaas', cheese: 'kaas', fruit: 'fruit', groente: 'groente', vlees: 'vlees', vis: 'vis', brood: 'brood', zuivel: 'zuivel', snoep: 'snoep', bier: 'alcohol', wijn: 'alcohol', frisdrank: 'dranken', koffie: 'koffie', thee: 'koffie', diepvries: 'diepvries', chips: 'snoep' };
+  const single: Record<string, string> = { melk: 'zuivel', milk: 'zuivel', yoghurt: 'zuivel', kwark: 'zuivel', boter: 'zuivel', butter: 'zuivel', vla: 'zuivel', room: 'zuivel', kip: 'vlees', gehakt: 'vlees', zalm: 'vis', pasta: 'pasta', rijst: 'pasta', noedels: 'pasta', appels: 'fruit', bananen: 'fruit', tomaten: 'groente', sla: 'groente', water: 'dranken', sap: 'dranken', cola: 'dranken', kaas: 'kaas', cheese: 'kaas', fruit: 'fruit', groente: 'groente', vlees: 'vlees', vis: 'vis', brood: 'brood', zuivel: 'zuivel', snoep: 'snoep', bier: 'alcohol', wijn: 'alcohol', frisdrank: 'dranken', koffie: 'koffie', thee: 'koffie', diepvries: 'diepvries', chips: 'snoep' };
   return single[q] ?? null;
 }
 
@@ -92,5 +92,19 @@ const OFF_RULES: [RegExp, string][] = [
 export function categorizeFromOffTags(tags: string | null | undefined): string | null {
   if (!tags) return null;
   for (const [re, id] of OFF_RULES) if (re.test(tags)) return id;
+  return null;
+}
+
+/** Brands whose whole range sits in one category; a brand name in front beats a word later in the name. */
+export const BRAND_CATEGORY: Record<string, string> = {
+  lu: 'snoep', 'mcvitie s': 'snoep', verkade: 'snoep', milka: 'snoep', haribo: 'snoep', cheetos: 'snoep', lay: 'snoep', 'lay s': 'snoep',
+  doritos: 'snoep', pringles: 'snoep', croky: 'snoep', duyvis: 'snoep', mentos: 'snoep', oreo: 'snoep', 'tony s': 'snoep', twix: 'snoep',
+  mars: 'snoep', snickers: 'snoep', 'kitkat': 'snoep', liga: 'snoep', sultana: 'snoep', peijnenburg: 'ontbijt', unox: 'conserven',
+  taksi: 'dranken', fristi: 'dranken', chocomel: 'zuivel', coebergh: 'dranken', powerade: 'dranken', 'coca cola': 'dranken', pepsi: 'dranken',
+  whiskas: 'huisdier', felix: 'huisdier', pedigree: 'huisdier', sheba: 'huisdier', pampers: 'baby', nutrilon: 'baby', olvarit: 'baby',
+};
+
+export function brandCategory(normName: string): string | null {
+  for (const [b, c] of Object.entries(BRAND_CATEGORY)) if (normName === b || normName.startsWith(b + ' ')) return c;
   return null;
 }
