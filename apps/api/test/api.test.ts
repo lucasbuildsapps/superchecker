@@ -156,3 +156,16 @@ describe('API', () => {
     expect(r.products.every((p: { price_cents: number }) => p.price_cents <= 200)).toBe(true);
   });
 });
+
+describe('rate limit', () => {
+  it('limits login attempts per IP', async () => {
+    const app = buildApp(openDb(':memory:'), { serveWeb: false });
+    let last = 0;
+    for (let i = 0; i < 22; i++) {
+      const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'x@example.com', password: 'wrongpass1' } });
+      last = r.statusCode;
+    }
+    expect(last).toBe(429);
+    await app.close();
+  });
+});

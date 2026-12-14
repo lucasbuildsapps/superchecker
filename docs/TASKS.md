@@ -33,4 +33,5 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 ## P4 Commercial readiness
 - 🟡 Deployment: runs on Lucas's laptop (LAN); Dockerfile + Fly config ready but unverified
 - ✅ Scheduled daily price refresh (08:30 Amsterdam, in-process)
-- ⬜ Analytics (privacy-friendly), rate limiting, moderation
+- ✅ Rate limiting (per IP; stricter on login and assistant)
+- ⬜ Analytics (privacy-friendly), moderation

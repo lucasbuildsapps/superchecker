@@ -20,6 +20,24 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 256 * 1024 });
   app.register(cookie);
 
+  // Simple per-IP rate limit (fixed one-minute window, in memory: fine for one server).
+  const windows = new Map<string, { start: number; n: number }>();
+  const LIMITS: [RegExp, number][] = [[/^\/api\/auth\//, 20], [/^\/api\/assistant/, 30], [/^\/api\//, 600]];
+  app.addHook('onRequest', async (req, reply) => {
+    if (process.env.DISABLE_RATE_LIMIT === '1') return;
+    const rule = LIMITS.find(([re]) => re.test(req.url));
+    if (!rule) return;
+    const key = `${req.ip}|${rule[0].source}`;
+    const now = Date.now();
+    const w = windows.get(key);
+    if (!w || now - w.start > 60_000) { windows.set(key, { start: now, n: 1 }); }
+    else if (++w.n > rule[1]) {
+      reply.header('retry-after', Math.ceil((w.start + 60_000 - now) / 1000));
+      return reply.code(429).send({ error: 'rate_limited' });
+    }
+    if (windows.size > 50_000) for (const [k, v] of windows) if (now - v.start > 60_000) windows.delete(k);
+  });
+
   const secure = process.env.NODE_ENV === 'production';
   const setSession = (reply: FastifyReply, token: string) =>
     reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: 180 * 86400 });
