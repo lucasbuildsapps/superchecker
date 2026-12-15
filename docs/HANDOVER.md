@@ -48,6 +48,7 @@ On the laptop: `C:\Users\lucas\supermarkt\superchecker`, start with `start-mandj
 None required. Optional: `ANTHROPIC_API_KEY` (AI assistant), `FLY_API_TOKEN` (cloud deploy). Set them only as environment variables, never in code or chat.
 
 ## Deployment status
+See docs/HOME_SERVER.md to move it to the home server (Docker compose file included, one command).
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
