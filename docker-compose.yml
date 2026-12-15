@@ -1,0 +1,17 @@
+# Run Mandje on a home server:  docker compose up -d --build
+# The app is then at http://<server-ip>:8787. The first start downloads the data (~10 minutes).
+services:
+  mandje:
+    build: .
+    container_name: mandje
+    restart: unless-stopped
+    ports:
+      - "8787:8080"
+    volumes:
+      - mandje-data:/data
+    environment:
+      TZ: Europe/Amsterdam
+      # ANTHROPIC_API_KEY: set in a .env file next to this one to enable the AI assistant (optional)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+volumes:
+  mandje-data:
