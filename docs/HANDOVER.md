@@ -14,7 +14,7 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Shopping lists: several lists, quantities, ticking items off, free-text items. The **optimizer** finds the cheapest single store or a two-store split, optionally with similar products (clearly labelled). One tap limits it to the chains that have a branch within 3 km of you.
 - Ticking items off works **offline** in the shop; changes are sent when you're back online.
 - Accounts: works anonymously straight away, and you can register later. Lists and favourites move with you.
-- **Recipes**: write your own recipe (one ingredient per line). Mandje finds the best matching product at each supermarket, counts whole packs ("500 g gehakt" = 2 × 300 g) and shows the cost per store and per person, labelled as an estimate. One tap puts everything on a list.
+- **Recipes**: write your own recipe (one ingredient per line). Mandje finds the best matching product at each supermarket, counts whole packs ("500 g gehakt" = 2 × 300 g) and shows the cost per store and per person, labelled as an estimate. One tap puts everything on a list, and you can tick several recipes to make a **week menu** on one list (duplicates merged).
 - Barcode scan (camera or typing the code).
 - **5,065 real supermarket branches** (Overture Maps open data, labelled as third-party): find the nearest one with "Near me" or by town/postcode, and set it as your store.
 - Store maps: pick a branch, draw departments, report where a product is (community data with votes), and get a walking route. **No maps were made up**: everything there is entered by users.
@@ -32,7 +32,7 @@ Store branches come from Overture Maps Places (CDLA-Permissive-2.0). Product inf
 - Phone access to the laptop: a firewall (most likely McAfee) is blocking it. The fix is in the thread.
 - Promotions/bonus prices, Aldi/Picnic/Ekoplaza.
 - Floor plans and product locations start empty (community input needed). Branch addresses come from open data and can be out of date.
-- The AI assistant with Claude hasn't been tested live (needs a key). Recipes are your own; there's no built-in recipe database or weekly meal planner yet.
+- The AI assistant with Claude hasn't been tested live (needs a key). Recipes are your own; there's no built-in recipe collection yet.
 - The Docker/Fly deployment is ready but couldn't be tested here.
 - Categories are about 75–80% correct. Single-word searches are good but not perfect.
 
@@ -53,8 +53,8 @@ See docs/HOME_SERVER.md to move it to the home server (Docker compose file inclu
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
-- 42 unit/API tests (vitest) pass, and so does the typecheck.
-- 11 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page; optimizer near me; ticking off items offline.
+- 43 unit/API tests (vitest) pass, and so does the typecheck.
+- 12 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page; optimizer near me; ticking off items offline; week menu.
 
 ## Next 10 priorities
 1. Fix phone access (McAfee) and move to the home server so it's always on.
@@ -62,7 +62,7 @@ Running on Lucas's laptop (only while it's on). The next step is the home server
 3. Seed the first floor plans for a few branches (with Lucas's own store first) and invite people to fill in product locations.
 4. Better ranking for single-word searches, using click data.
 5. Turn on the AI assistant with a key and test it on real questions.
-6. Weekly meal planner on top of recipes, plus an open-licensed recipe collection.
+6. An open-licensed recipe collection to start from, and meal suggestions based on what's cheap this week.
 7. Push notifications for favourites that get cheaper (price changes are already shown in the app).
 8. Rate limiting, moderation of community store data, backups.
 9. Privacy-friendly analytics and a privacy statement (GDPR).

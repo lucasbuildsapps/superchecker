@@ -15,7 +15,19 @@ interface RecipeDetail {
 
 export function RecipesPage() {
   const { t } = useI18n();
+  const nav = useNavigate();
+  const { refreshLists } = useApp();
   const { data, loading, error, reload } = useAsync(() => api<RecipeSummary[]>('/api/recipes'), []);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const plan = async () => {
+    setBusy(true);
+    try {
+      const r = await api<{ list_id: string }>('/api/recipes/plan', { method: 'POST', json: { recipe_ids: picked, name: t('recipes.weekName') } });
+      await refreshLists();
+      nav(`/lists/${r.list_id}`);
+    } finally { setBusy(false); }
+  };
   return (
     <div className="page">
       <Link to="/more" className="link-btn">← {t('nav.more')}</Link>
@@ -25,14 +37,20 @@ export function RecipesPage() {
       {loading && <Loading />}
       {error && <ErrorBox onRetry={reload} />}
       {data && data.length === 0 && <p className="empty">{t('recipes.empty')}</p>}
+      {data && data.length > 1 && <p className="xsmall muted">{t('recipes.planHint')}</p>}
       <div className="stack">
         {data?.map((r) => (
-          <Link key={r.id} to={`/recipes/${r.id}`} className="card row-link">
-            <div><div className="strong">{r.name}</div><div className="muted small">{t('recipes.meta', { n: r.item_count, s: r.servings })}</div></div>
+          <div key={r.id} className="card row-link">
+            {data.length > 1 && <input type="checkbox" aria-label={t('recipes.pick', { name: r.name })} checked={picked.includes(r.id)}
+              onChange={(e) => setPicked(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))} />}
+            <Link to={`/recipes/${r.id}`} className="grow">
+              <div className="strong">{r.name}</div><div className="muted small">{t('recipes.meta', { n: r.item_count, s: r.servings })}</div>
+            </Link>
             <span aria-hidden>›</span>
-          </Link>
+          </div>
         ))}
       </div>
+      {picked.length > 0 && <button className="btn primary wide" disabled={busy} onClick={plan}>{t('recipes.plan', { n: picked.length })}</button>}
     </div>
   );
 }

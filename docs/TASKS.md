@@ -26,7 +26,8 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 - ✅ Basket optimizer (single vs two-store split, trip cost, optional labelled equivalents)
 - 🟡 AI assistant: Claude provider implemented with database tools; needs `ANTHROPIC_API_KEY` to activate and be tested live
 - ✅ Recipes: user-written, ingredient cost per supermarket (pack-size aware, labelled estimate), add to list
-- ⬜ Meal planning across the week; open recipe database
+- ✅ Week menu: several recipes on one list, products merged
+- ⬜ Open recipe collection; meal suggestions from this week's price drops
 
 ## P3 Differentiation
 - ✅ Barcode scanning (BarcodeDetector + ZXing fallback, manual entry)

@@ -205,6 +205,13 @@ describe('recipes', () => {
     const list = (await app.inject({ url: `/api/lists/${toList.list_id}`, headers: h })).json();
     expect(list.items.filter((i: { product_id: number | null }) => i.product_id)).toHaveLength(2);
     expect(list.items.find((i: { free_text: string | null }) => i.free_text === 'onbekend ingrediënt xyz')).toBeTruthy();
+    // week menu: two recipes sharing pindakaas → one merged line with quantity 2
+    const r2 = (await app.inject({ method: 'POST', url: '/api/recipes', headers: h, payload: { name: 'Lunch', items: [{ text: 'pindakaas' }] } })).json();
+    const plan = (await app.inject({ method: 'POST', url: '/api/recipes/plan', headers: h, payload: { recipe_ids: [r.id, r2.id], name: 'Week', retailer: 'ah' } })).json();
+    const week = (await app.inject({ url: `/api/lists/${plan.list_id}`, headers: h })).json();
+    const pb = week.items.filter((i: { product_name: string | null }) => /pindakaas/i.test(i.product_name ?? ''));
+    expect(pb).toHaveLength(1);
+    expect(pb[0].quantity).toBe(2);
     await app.close();
   });
 });

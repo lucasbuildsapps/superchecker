@@ -10,7 +10,7 @@ import { search } from './search.js';
 import { normText } from '../lib/normalize.js';
 import { addItem } from './lists.js';
 
-const QTY_UNITS = '(?:g|gr|gram|kg|kilo|ml|cl|dl|l|liter|el|tl|eetlepels?|theelepels?|stuks?|st|tenen|teentjes?|teen|blikjes?|blik|pakjes?|pak|zakjes?|zak|bosjes?|bos|snufje|scheutje|handje|cups?|tbsp|tsp|pieces?|cloves?|cans?|x)';
+const QTY_UNITS = '(?:g|gr|gram|kg|kilo|ml|cl|dl|l|liter|el|tl|eetlepels?|theelepels?|stuks?|st|tenen|teentjes?|teen|blikjes?|blik|pakjes?|pak|zakjes?|zak|potjes?|pot|flesjes?|fles|dozen|doos|bosjes?|bos|snufje|scheutje|handje|cups?|tbsp|tsp|pieces?|cloves?|cans?|x)';
 const LEAD_QTY = new RegExp(`^\\s*(?:\\d+(?:[.,]\\d+)?|½|¼|¾|een|één|twee|drie|a|an|one|two|three)?\\s*(?:-\\s*\\d+\\s*)?${QTY_UNITS}?\\.?\\s+(?:van\\s+|of\\s+)?`, 'i');
 
 /** "500 g gehakt" → "gehakt"; "2 teentjes knoflook" → "knoflook"; "snufje zout" → "zout". */

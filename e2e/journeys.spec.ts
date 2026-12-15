@@ -172,3 +172,19 @@ test('ticking items off works offline and syncs later', async ({ page, context }
   await page.goto(url);
   await expect(page.locator('.list-items li').first()).toHaveClass(/checked/);
 });
+
+test('week menu: two recipes on one list', async ({ page }) => {
+  for (const [name, ing] of [['Maandag', '400 g spaghetti\n1 blik tomatenblokjes'], ['Dinsdag', 'pindakaas\nhalfvolle melk']]) {
+    await page.goto('/recipes/new');
+    await page.getByLabel(/Naam|Name/).fill(name);
+    await page.locator('textarea').first().fill(ing);
+    await page.getByRole('button', { name: /Opslaan|Save/ }).click();
+    await expect(page.locator('h1')).toHaveText(name);
+  }
+  await page.goto('/recipes');
+  await page.getByRole('checkbox', { name: /Maandag/ }).check();
+  await page.getByRole('checkbox', { name: /Dinsdag/ }).check();
+  await page.getByRole('button', { name: /2 recepten|2 recipes/ }).click();
+  await expect(page).toHaveURL(/\/lists\//);
+  await expect(page.locator('.list-items li')).toHaveCount(4);
+});

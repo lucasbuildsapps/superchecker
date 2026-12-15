@@ -224,6 +224,16 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
     return recipes.getRecipe(db, o.id);
   });
   app.delete('/api/recipes/:id', async (req, reply) => { const o = ownRecipe(req, reply); if (!o) return; recipes.deleteRecipe(db, o.id); return { ok: true }; });
+  // several recipes at once (a week menu) on one list; the same product is merged into one line
+  app.post('/api/recipes/plan', async (req, reply) => {
+    const u = ensureUser(req, reply);
+    const body = z.object({ recipe_ids: z.array(z.string().uuid()).min(1).max(14), name: z.string().max(80).optional(), retailer: z.string().max(20).optional() }).parse(req.body);
+    if (!body.recipe_ids.every((id) => recipes.ownsRecipe(db, u.id, id))) return reply.status(404).send({ error: 'not_found' });
+    const listId = (lists.createList(db, u.id, body.name?.trim() || 'Weekmenu') as unknown as { id: string }).id;
+    let added = 0;
+    for (const id of body.recipe_ids) added += recipes.recipeToList(db, id, listId, body.retailer);
+    return { list_id: listId, added };
+  });
   app.post('/api/recipes/:id/to-list', async (req, reply) => {
     const o = ownRecipe(req, reply); if (!o) return;
     const body = z.object({ list_id: z.string().uuid().optional(), retailer: z.string().max(20).optional() }).parse(req.body ?? {});
