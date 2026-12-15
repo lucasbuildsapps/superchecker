@@ -13,7 +13,22 @@ export function latestSnapshot(db: DB): string | null {
 const BEFORE = `(SELECT price_cents FROM offer_prices h WHERE h.offer_id = o.id AND h.observed_on <= date(?, ?) ORDER BY h.observed_on DESC LIMIT 1)`;
 
 /** Biggest relative price drops over the last `days` days, for grocery products (categorised). */
+const dropCaches = new WeakMap<DB, Map<string, { at: number; value: ReturnType<typeof computeDrops> }>>();
+
+/** Cached for 10 minutes per parameter set (the data changes once a day). */
 export function priceDrops(db: DB, opts: { days?: number; limit?: number; retailers?: string[]; category?: string } = {}) {
+  const key = JSON.stringify([opts.days, opts.limit, opts.retailers?.slice().sort(), opts.category]);
+  let dropCache = dropCaches.get(db);
+  if (!dropCache) { dropCache = new Map(); dropCaches.set(db, dropCache); }
+  const hit = dropCache.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.value;
+  const value = computeDrops(db, opts);
+  if (dropCache.size > 200) dropCache.clear();
+  dropCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+function computeDrops(db: DB, opts: { days?: number; limit?: number; retailers?: string[]; category?: string }) {
   const latest = latestSnapshot(db);
   if (!latest) return { since: null, as_of: null, items: [] };
   const days = Math.min(Math.max(opts.days ?? 7, 1), 21);
