@@ -11,7 +11,7 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Product page: prices per supermarket with dates, unit prices, 3–4 weeks of price history, nutrition, ingredients, allergens and Nutri-Score (if linked to Open Food Facts), with the source and match confidence shown.
 - **"Cheaper now"** on the home page: real shelf-price drops of the past week (from the price history, labelled "not necessarily a promotion"), and price changes shown on your favourites.
 - Alternatives with a reason (own brand, cheaper per kg/l, better Nutri-Score, less sugar...), plus a side-by-side compare.
-- Shopping lists: several lists, quantities, ticking items off, free-text items. The **optimizer** finds the cheapest single store or a two-store split, optionally with similar products (clearly labelled).
+- Shopping lists: several lists, quantities, ticking items off, free-text items. The **optimizer** finds the cheapest single store or a two-store split, optionally with similar products (clearly labelled). One tap limits it to the chains that have a branch within 3 km of you.
 - Accounts: works anonymously straight away, and you can register later. Lists and favourites move with you.
 - **Recipes**: write your own recipe (one ingredient per line). Mandje finds the best matching product at each supermarket, counts whole packs ("500 g gehakt" = 2 × 300 g) and shows the cost per store and per person, labelled as an estimate. One tap puts everything on a list.
 - Barcode scan (camera or typing the code).
@@ -52,7 +52,7 @@ Running on Lucas's laptop (only while it's on). The next step is the home server
 
 ## Tests
 - 42 unit/API tests (vitest) pass, and so does the typecheck.
-- 9 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page.
+- 10 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page; optimizer near me.
 
 ## Next 10 priorities
 1. Fix phone access (McAfee) and move to the home server so it's always on.

@@ -220,6 +220,10 @@ describe('store branches', () => {
     expect(near[0].distance_km).toBeLessThan(3);
     expect(near[0].distance_km).toBeLessThanOrEqual(near[2].distance_km);
     expect(near[0].verification).toBe('third_party');
+    const chains = (await app.inject({ url: '/api/stores/chains-near?lat=52.0907&lon=5.1214&km=2' })).json();
+    expect(chains.length).toBeGreaterThan(3);
+    expect(chains.every((c: { distance_km: number }) => c.distance_km <= 2)).toBe(true);
+    expect(chains.map((c: { retailer_id: string }) => c.retailer_id)).toContain('ah');
     const pc = (await app.inject({ url: '/api/stores?q=ah&retailer=ah&limit=5' })).json();
     expect(pc.every((s: { retailer_id: string }) => s.retailer_id === 'ah')).toBe(true);
     await app.close();

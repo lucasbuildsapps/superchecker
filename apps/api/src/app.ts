@@ -288,6 +288,10 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
     const body = z.object({ retailer_id: z.string().max(20), name: z.string().min(2).max(100), street: z.string().max(120).optional(), city: z.string().min(2).max(80), postcode: z.string().max(10).optional() }).parse(req.body);
     try { return stores.createStore(db, u.id, body); } catch (e) { return reply.status(400).send({ error: (e as Error).message }); }
   });
+  app.get('/api/stores/chains-near', async (req) => {
+    const q = z.object({ lat: z.coerce.number().min(-90).max(90), lon: z.coerce.number().min(-180).max(180), km: z.coerce.number().min(0.5).max(25).optional() }).parse(req.query);
+    return stores.chainsNear(db, q.lat, q.lon, q.km);
+  });
   const storeParam = z.object({ id: z.string().uuid() });
   app.get('/api/stores/:id', async (req, reply) => {
     const { id } = storeParam.parse(req.params);

@@ -55,6 +55,8 @@ export function ListPage() {
   const list = useAsync(() => api<ListDetail>(`/api/lists/${id}`), [id]);
   const [text, setText] = useState('');
   const [opt, setOpt] = useState<Optimization | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [nearInfo, setNearInfo] = useState<string | null>(null);
   const [linking, setLinking] = useState<{ itemId: string; text: string } | null>(null);
 
   if (list.loading && !list.data) return <div className="page"><Loading /></div>;
@@ -136,6 +138,23 @@ export function ListPage() {
                 optimize(next);
               }}>{r.name}</button>;
             })}
+          </div>
+          <div className="chips-row wrap">
+            <button className="btn small" disabled={locating} onClick={() => {
+              if (!('geolocation' in navigator)) { setNearInfo(t('stores.geoErr')); return; }
+              setLocating(true);
+              navigator.geolocation.getCurrentPosition(async (p) => {
+                try {
+                  const lat = Math.round(p.coords.latitude * 1000) / 1000, lon = Math.round(p.coords.longitude * 1000) / 1000;
+                  const near = await api<{ retailer_id: string; distance_km: number }[]>(`/api/stores/chains-near?lat=${lat}&lon=${lon}&km=3`);
+                  const priced = new Set(meta?.retailers.filter((r) => r.coverage_status === 'prices').map((r) => r.id));
+                  const ids = near.map((n) => n.retailer_id).filter((id) => priced.has(id));
+                  setNearInfo(ids.length ? t('opt.nearFound', { list: near.filter((n) => priced.has(n.retailer_id)).map((n) => `${meta?.retailers.find((r) => r.id === n.retailer_id)?.name ?? n.retailer_id} ${n.distance_km < 1 ? `${Math.round(n.distance_km * 1000)} m` : `${n.distance_km.toFixed(1)} km`}`).join(', ') }) : t('opt.nearNone'));
+                  if (ids.length) { await updatePrefs({ retailers: ids }); optimize(ids); }
+                } finally { setLocating(false); }
+              }, () => { setNearInfo(t('stores.geoErr')); setLocating(false); }, { maximumAge: 300_000, timeout: 10_000 });
+            }}>📍 {locating ? '…' : t('opt.nearMe')}</button>
+            {nearInfo && <span className="xsmall muted">{nearInfo}</span>}
           </div>
           <label className="small">{t('opt.tripCost')}: <select value={opt.extra_trip_cents} onChange={async (e) => { const v = Number(e.target.value); await updatePrefs({ extra_trip_cents: v }); optimize(undefined, v); }}>
             {[0, 100, 250, 500, 1000].map((c) => <option key={c} value={c}>{fmtPrice(c)}</option>)}

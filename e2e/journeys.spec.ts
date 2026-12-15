@@ -138,3 +138,18 @@ test('home shows real price drops with old and new price', async ({ page }) => {
   await drop.click();
   await expect(page).toHaveURL(/\/p\/\d+/);
 });
+
+test('optimizer: only supermarkets near me', async ({ browser }) => {
+  const ctx = await browser.newContext({ geolocation: { latitude: 52.0907, longitude: 5.1214 }, permissions: ['geolocation'], locale: 'nl-NL' });
+  const page = await ctx.newPage();
+  await page.goto('/lists');
+  await page.getByPlaceholder(/Naam/).fill('Dichtbij');
+  await page.getByRole('button', { name: 'Maken' }).click();
+  await page.getByPlaceholder(/Iets toevoegen/).fill('pindakaas');
+  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await page.getByRole('button', { name: /Waar is het goedkoopst/ }).click();
+  await page.getByRole('button', { name: /bij mij/ }).click();
+  await expect(page.getByText(/Binnen 3 km/)).toBeVisible();
+  await expect(page.locator('.chip.on').first()).toBeVisible();
+  await ctx.close();
+});

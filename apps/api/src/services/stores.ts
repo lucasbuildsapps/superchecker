@@ -162,3 +162,13 @@ export function planRoute(db: DB, storeId: string, items: { item_id: string; pro
     aisle_only: aisleOnly, unknown,
   };
 }
+
+/** Per chain: the nearest branch within `km`, for "only supermarkets near me". */
+export function chainsNear(db: DB, lat: number, lon: number, km = 3) {
+  const rows = db.prepare(`SELECT retailer_id, MIN(d) AS distance_km, COUNT(*) AS branches FROM (
+      SELECT s.retailer_id, 111.32 * sqrt(((s.lat - ?) * (s.lat - ?)) + ((s.lon - ?) * cos(radians(?))) * ((s.lon - ?) * cos(radians(?)))) AS d
+      FROM stores s WHERE s.lat BETWEEN ? AND ? AND s.lon BETWEEN ? AND ?)
+    WHERE d <= ? GROUP BY retailer_id ORDER BY distance_km`).all(lat, lat, lon, lat, lon, lat,
+    lat - km / 111, lat + km / 111, lon - km / 60, lon + km / 60, km) as { retailer_id: string; distance_km: number; branches: number }[];
+  return rows.map((r) => ({ ...r, distance_km: Math.round(r.distance_km * 100) / 100 }));
+}
