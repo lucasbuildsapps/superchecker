@@ -153,3 +153,22 @@ test('optimizer: only supermarkets near me', async ({ browser }) => {
   await expect(page.locator('.chip.on').first()).toBeVisible();
   await ctx.close();
 });
+
+test('ticking items off works offline and syncs later', async ({ page, context }) => {
+  await page.goto('/lists');
+  await page.getByPlaceholder(/Naam/).fill('Offline');
+  await page.getByRole('button', { name: 'Maken' }).click();
+  await page.getByPlaceholder(/Iets toevoegen/).fill('pindakaas');
+  await page.getByRole('button', { name: 'Toevoegen' }).click();
+  await expect(page.locator('.list-items li')).toHaveCount(1);
+  const url = page.url();
+  await context.setOffline(true);
+  await page.locator('.list-items li input[type=checkbox]').first().click();
+  await expect(page.getByText(/Geen verbinding/)).toBeVisible();
+  await expect(page.locator('.list-items li').first()).toHaveClass(/checked/);
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText(/Geen verbinding/)).toBeHidden();
+  await page.goto(url);
+  await expect(page.locator('.list-items li').first()).toHaveClass(/checked/);
+});

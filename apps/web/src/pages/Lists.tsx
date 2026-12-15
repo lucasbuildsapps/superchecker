@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type ListDetail, type ProductSummary, type SearchResult } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
 import { useI18n } from '../i18n';
+import { applyPending, enqueue, flush, isOffline, pending } from '../lib/offline';
 import { ErrorBox, Loading, Price, RetailerChip, Sheet, Thumb } from '../components/ui';
 
 export function ListsPage() {
@@ -58,10 +59,19 @@ export function ListPage() {
   const [locating, setLocating] = useState(false);
   const [nearInfo, setNearInfo] = useState<string | null>(null);
   const [linking, setLinking] = useState<{ itemId: string; text: string } | null>(null);
+  const [queued, setQueued] = useState(() => pending().length);
+  useEffect(() => {
+    const sync = async () => { if (pending().length && (await flush()) > 0) { setQueued(pending().length); list.reload(); } };
+    sync();
+    window.addEventListener('online', sync);
+    const timer = window.setInterval(sync, 30_000);
+    return () => { window.removeEventListener('online', sync); window.clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   if (list.loading && !list.data) return <div className="page"><Loading /></div>;
   if (list.error || !list.data) return <div className="page"><ErrorBox onRetry={list.reload} /></div>;
-  const l = list.data;
+  const l = applyPending(list.data);
   const set = (d: ListDetail) => { list.setData(d); setOpt(null); refreshLists(); };
 
   const addFree = async () => {
@@ -72,7 +82,17 @@ export function ListPage() {
     const body = r?.items[0] && !r.relaxed ? { free_text: v, product_id: r.items[0].id } : { free_text: v };
     set(await api<ListDetail>(`/api/lists/${l.id}/items`, { method: 'POST', json: body }));
   };
-  const patch = async (itemId: string, body: object) => set(await api<ListDetail>(`/api/lists/${l.id}/items/${itemId}`, { method: 'PATCH', json: body }));
+  const patch = async (itemId: string, body: { checked?: boolean; quantity?: number; product_id?: number | null }) => {
+    try {
+      set(await api<ListDetail>(`/api/lists/${l.id}/items/${itemId}`, { method: 'PATCH', json: body }));
+    } catch (e) {
+      if (!isOffline(e) || body.product_id !== undefined) throw e;
+      // no connection (e.g. in the shop): keep the change and send it later
+      enqueue({ listId: l.id, itemId, body: { checked: body.checked, quantity: body.quantity } });
+      setQueued(pending().length);
+      list.setData(list.data!);
+    }
+  };
   const del = async (itemId: string) => set(await api<ListDetail>(`/api/lists/${l.id}/items/${itemId}`, { method: 'DELETE' }));
   const optimize = async (retailers?: string[], trip?: number, eq?: boolean) => {
     const rs = retailers ?? user?.prefs.retailers ?? [];
@@ -93,6 +113,7 @@ export function ListPage() {
     <div className="page">
       <Link to="/lists" className="link-btn">← {t('lists.title')}</Link>
       <h1>{l.name}</h1>
+      {queued > 0 && <p className="small offline-note">{t('lists.offlineQueued', { n: queued })}</p>}
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); addFree(); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('lists.addFree')} aria-label={t('lists.addFree')} />
         <button className="btn primary">{t('lists.add')}</button>
