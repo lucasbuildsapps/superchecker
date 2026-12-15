@@ -129,3 +129,12 @@ test('find supermarkets near me', async ({ browser }) => {
   await expect(first).toContainText('Amsterdam');
   await ctx.close();
 });
+
+test('home shows real price drops with old and new price', async ({ page }) => {
+  await page.goto('/');
+  const drop = page.locator('.card.drop').first();
+  await expect(drop).toBeVisible();
+  await expect(drop.locator('s')).toBeVisible();
+  await drop.click();
+  await expect(page).toHaveURL(/\/p\/\d+/);
+});

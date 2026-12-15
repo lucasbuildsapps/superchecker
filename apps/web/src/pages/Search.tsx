@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { PriceDrops } from '../components/PriceDrops';
 import { api, type ProductSummary, type SearchResult } from '../lib/api';
 import { useApp } from '../lib/store';
 import { useI18n } from '../i18n';
@@ -106,6 +107,7 @@ export function SearchPage() {
               {cats.map((c) => <button key={c.id} className="chip" onClick={() => setParam('cat', c.id)}>{c[lang]}</button>)}
             </div>
           </>}
+          <PriceDrops retailers={onlyMine ? myRetailers : undefined} />
           {priceSource?.data_as_of && (
             <div className="card info-card">
               <p>{t('home.data', { n: storesWithPrices, date: fmtDate(priceSource.data_as_of) })}</p>

@@ -205,3 +205,10 @@ table { width: 100%; border-collapse: collapse; }
 .table tr.sel td { background: #f2f8f4; }
 .row-between { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-top: 4px; }
 .btn.danger { color: #b3261e; border-color: #e8c4c1; margin-top: 16px; }
+.drops-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.card.drop { min-width: 150px; max-width: 160px; flex: 0 0 auto; scroll-snap-align: start; color: inherit; text-decoration: none; display: flex; flex-direction: column; gap: 4px; }
+.drop-pct { font-weight: 700; color: #b3261e; font-size: 0.85rem; }
+.drop-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.5em; }
+.price-change { font-size: 0.75rem; font-weight: 600; }
+.price-change.down { color: var(--green); }
+.price-change.up { color: #b3261e; }

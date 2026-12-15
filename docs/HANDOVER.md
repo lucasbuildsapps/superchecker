@@ -9,6 +9,7 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Search across about 95,000 real products, with autocomplete and natural-language filters ("vegan yoghurt under €2", "less than 400 kcal", "melk bij AH").
 - Browsing by category (20 categories, assigned automatically and labelled that way).
 - Product page: prices per supermarket with dates, unit prices, 3–4 weeks of price history, nutrition, ingredients, allergens and Nutri-Score (if linked to Open Food Facts), with the source and match confidence shown.
+- **"Cheaper now"** on the home page: real shelf-price drops of the past week (from the price history, labelled "not necessarily a promotion"), and price changes shown on your favourites.
 - Alternatives with a reason (own brand, cheaper per kg/l, better Nutri-Score, less sugar...), plus a side-by-side compare.
 - Shopping lists: several lists, quantities, ticking items off, free-text items. The **optimizer** finds the cheapest single store or a two-store split, optionally with similar products (clearly labelled).
 - Accounts: works anonymously straight away, and you can register later. Lists and favourites move with you.
@@ -50,8 +51,8 @@ None required. Optional: `ANTHROPIC_API_KEY` (AI assistant), `FLY_API_TOKEN` (cl
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
-- 39 unit/API tests (vitest) pass, and so does the typecheck.
-- 8 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me.
+- 40 unit/API tests (vitest) pass, and so does the typecheck.
+- 9 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page.
 
 ## Next 10 priorities
 1. Fix phone access (McAfee) and move to the home server so it's always on.
@@ -60,7 +61,7 @@ Running on Lucas's laptop (only while it's on). The next step is the home server
 4. Better ranking for single-word searches, using click data.
 5. Turn on the AI assistant with a key and test it on real questions.
 6. Weekly meal planner on top of recipes, plus an open-licensed recipe collection.
-7. Price alerts for favourites (price drops), push notifications in the PWA.
+7. Push notifications for favourites that get cheaper (price changes are already shown in the app).
 8. Rate limiting, moderation of community store data, backups.
 9. Privacy-friendly analytics and a privacy statement (GDPR).
 10. Brand and domain choice, plus app-store packaging (TWA/Capacitor).

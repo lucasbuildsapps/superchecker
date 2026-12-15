@@ -12,6 +12,7 @@ import { getAlternatives, getByBarcode, getProduct } from './services/products.j
 import { AuthError, createAnonymousUser, createSession, deleteSession, login, register, updateUser, userFromToken, type User } from './services/users.js';
 import * as lists from './services/lists.js';
 import * as recipes from './services/recipes.js';
+import * as prices from './services/prices.js';
 import * as stores from './services/stores.js';
 import { getProvider, type AssistantMessage } from './services/assistant.js';
 
@@ -85,6 +86,11 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
   app.get('/api/categories', async () => {
     const counts = new Map((db.prepare('SELECT category_id id, COUNT(*) n FROM products WHERE retailer_count > 0 AND category_id IS NOT NULL GROUP BY 1').all() as { id: string; n: number }[]).map((r) => [r.id, r.n]));
     return { categories: CATEGORIES.map((c) => ({ id: c.id, nl: c.nl, en: c.en, count: counts.get(c.id) ?? 0 })).filter((c) => c.count > 0) };
+  });
+  app.get('/api/price-drops', async (req) => {
+    const q = z.object({ days: z.coerce.number().int().min(1).max(21).optional(), limit: z.coerce.number().int().min(1).max(60).optional(),
+      retailers: z.string().max(200).optional(), category: z.string().max(30).optional() }).parse(req.query);
+    return prices.priceDrops(db, { ...q, retailers: q.retailers?.split(',').filter((r) => /^[a-z]+$/.test(r)) });
   });
   app.get('/api/suggest', async (req) => {
     const { q } = z.object({ q: z.string().max(100) }).parse(req.query);
@@ -170,8 +176,10 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
   });
   app.get('/api/favourites', async (req, reply) => {
     const u = ensureUser(req, reply);
-    return db.prepare(`SELECT p.id, p.name, p.size_text, p.min_price_cents AS price_cents, p.retailer_count, op.image_small_url AS image_url
-      FROM favourites f JOIN products p ON p.id = f.product_id LEFT JOIN off_products op ON op.code = p.off_code WHERE f.user_id = ? ORDER BY f.created_at DESC`).all(u.id);
+    const favs = db.prepare(`SELECT p.id, p.name, p.size_text, p.min_price_cents AS price_cents, p.retailer_count, op.image_small_url AS image_url
+      FROM favourites f JOIN products p ON p.id = f.product_id LEFT JOIN off_products op ON op.code = p.off_code WHERE f.user_id = ? ORDER BY f.created_at DESC`).all(u.id) as { id: number }[];
+    const changes = prices.priceChanges(db, favs.map((f) => f.id), 7);
+    return favs.map((f) => ({ ...f, price_changes: changes[f.id] ?? [] }));
   });
 
   // ---------- recipes ----------

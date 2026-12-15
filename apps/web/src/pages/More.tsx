@@ -82,14 +82,26 @@ export function AccountPage() {
 
 export function FavouritesPage() {
   const { t } = useI18n();
-  const favs = useAsync(() => api<ProductSummary[]>('/api/favourites'), []);
+  const { fmtPrice } = useI18n();
+  const favs = useAsync(() => api<(ProductSummary & { price_changes: { retailer_id: string; now_cents: number; before_cents: number }[] })[]>('/api/favourites'), []);
   return (
     <div className="page">
       <Link to="/more" className="link-btn">← {t('nav.more')}</Link>
       <h1>{t('account.favourites')}</h1>
       {favs.loading && <Loading />}
       {favs.data?.length === 0 && <p className="empty">☆</p>}
-      <div className="results">{favs.data?.map((p) => <ProductCard key={p.id} p={{ ...p, offers: [], own_brand: null, nutriscore: null, max_price_cents: null, unit_price_cents: null, unit_basis: null }} />)}</div>
+      {favs.data && favs.data.length > 0 && <p className="xsmall muted">{t('fav.changesHint')}</p>}
+      <div className="results">{favs.data?.map((p) => (
+        <div key={p.id}>
+          <ProductCard p={{ ...p, offers: [], own_brand: null, nutriscore: null, max_price_cents: null, unit_price_cents: null, unit_basis: null }} />
+          {p.price_changes.length > 0 && <div className="chips-row wrap" style={{ marginTop: 4 }}>
+            {p.price_changes.map((c) => (
+              <span key={c.retailer_id} className={`price-change ${c.now_cents < c.before_cents ? 'down' : 'up'}`}>
+                <RetailerChip id={c.retailer_id} small /> {c.now_cents < c.before_cents ? '↓' : '↑'} {fmtPrice(c.before_cents)} → {fmtPrice(c.now_cents)}
+              </span>))}
+          </div>}
+        </div>))}
+      </div>
     </div>
   );
 }

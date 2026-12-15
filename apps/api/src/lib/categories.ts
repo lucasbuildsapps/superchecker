@@ -7,7 +7,7 @@
 import { normText } from './normalize.js';
 
 /** Bump when the rules change, so existing databases are re-categorised on the next boot. */
-export const CATEGORY_RULES_VERSION = 3;
+export const CATEGORY_RULES_VERSION = 4;
 
 export interface Category { id: string; nl: string; en: string; words: string[]; suffixes?: string[]; exclude?: string[] }
 
@@ -107,4 +107,11 @@ export const BRAND_CATEGORY: Record<string, string> = {
 export function brandCategory(normName: string): string | null {
   for (const [b, c] of Object.entries(BRAND_CATEGORY)) if (normName === b || normName.startsWith(b + ' ')) return c;
   return null;
+}
+
+/** Non-grocery items (clothing, tools, home goods) that some price feeds include; they get no grocery category. */
+const NONFOOD = /\b(pyjama|shirt|t-shirt|legging|broek|jurk|jas|vest|trui|sokken|sneakers|schoenen|slippers|ondergoed|boxershort|bh|beha|hoeslaken|dekbed|kussen|handdoek|douchehanddoek|badjas|douchekop|douchekopset|kleurboek|speelgoed|puzzel|lamp|ledlamp|luidspreker|koptelefoon|kabel|oplader|batterij(en)?|boormachine|schroevendraaier|gereedschap|keukenmes|messenset|koekenpan|pan|steelpan|wc-bril|wc bril|toiletbril|fietszadelhoes|fiets|tent|tuinslang|kerstverlichting|kerstboom|naaimachine|stofzuiger|multigroomer|scheerapparaat|strijkijzer|matras|gordijn|vloerkleed|fotolijst|kaars(en)?|plaid)\b/;
+
+export function isNonFood(normName: string): boolean {
+  return NONFOOD.test(normName);
 }

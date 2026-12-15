@@ -19,6 +19,8 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 - ✅ Side-by-side compare page
 - ✅ Categories (browse, filter, search boost; automatic, labelled as such)
 
+- ✅ Price drops this week (home) and price changes on favourites, from real price history
+
 ## P2 Intelligence
 - ✅ Natural-language query parsing (NL/EN, price, kcal, diets, retailers)
 - ✅ Basket optimizer (single vs two-store split, trip cost, optional labelled equivalents)

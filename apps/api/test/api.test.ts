@@ -213,3 +213,23 @@ describe('store branches', () => {
     await app.close();
   });
 });
+
+describe('price drops', () => {
+  it('reports shelf-price drops from the history, and changes on favourites', async () => {
+    const db = fixture();
+    db.exec("UPDATE products SET category_id = 'ontbijt'");
+    const offer = db.prepare("SELECT id, product_id FROM offers WHERE retailer_id = 'jumbo' AND name = 'Calvé Pindakaas'").get() as { id: number; product_id: number };
+    db.prepare("INSERT INTO offer_prices (offer_id, observed_on, price_cents, source_id) VALUES (?, '2026-12-01', 459, 'checkjebon'), (?, '2026-12-12', 359, 'checkjebon')").run(offer.id, offer.id);
+    const app = buildApp(db, { serveWeb: false });
+    const r = (await app.inject({ url: '/api/price-drops?days=7' })).json();
+    expect(r.as_of).toBe('2026-12-12');
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ retailer_id: 'jumbo', before_cents: 459, now_cents: 359, pct: 22, changed_on: '2026-12-12' });
+    const me = await app.inject({ url: '/api/me' });
+    const h = { cookie: `mandje_session=${me.cookies.find((c) => c.name === 'mandje_session')!.value}` };
+    await app.inject({ method: 'PUT', url: `/api/favourites/${offer.product_id}`, headers: h });
+    const favs = (await app.inject({ url: '/api/favourites', headers: h })).json();
+    expect(favs[0].price_changes).toEqual([{ product_id: offer.product_id, retailer_id: 'jumbo', now_cents: 359, before_cents: 459 }]);
+    await app.close();
+  });
+});
