@@ -19,8 +19,23 @@ import { getProvider, type AssistantMessage } from './services/assistant.js';
 const COOKIE = 'mandje_session';
 
 export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } = {}) {
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 256 * 1024 });
+  const app = Fastify({
+    // Logs keep the path but never the query string (search terms, positions).
+    logger: opts.logger ? { serializers: { req: (r) => ({ method: r.method, url: r.url.split('?')[0] }) } } : false,
+    // Only trust X-Forwarded-For behind a real proxy (e.g. Fly.io); otherwise clients could spoof their IP.
+    trustProxy: process.env.TRUST_PROXY === '1',
+    bodyLimit: 256 * 1024,
+  });
   app.register(cookie);
+
+  // Security headers. Product images come from Open Food Facts.
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('permissions-policy', 'camera=(self), geolocation=(self), microphone=()');
+    reply.header('content-security-policy', "default-src 'self'; img-src 'self' data: https://images.openfoodfacts.org https://static.openfoodfacts.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  });
 
   // Simple per-IP rate limit (fixed one-minute window, in memory: fine for one server).
   const windows = new Map<string, { start: number; n: number }>();
@@ -40,9 +55,10 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
     if (windows.size > 50_000) for (const [k, v] of windows) if (now - v.start > 60_000) windows.delete(k);
   });
 
-  const secure = process.env.NODE_ENV === 'production';
+  // Secure cookies whenever the request came over HTTPS (behind a trusted proxy too); plain HTTP on a home
+  // network (the laptop/home-server setup) would otherwise lose the session.
   const setSession = (reply: FastifyReply, token: string) =>
-    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: 180 * 86400 });
+    reply.setCookie(COOKIE, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: reply.request.protocol === 'https', maxAge: 180 * 86400 });
 
   const currentUser = (req: FastifyRequest) => userFromToken(db, req.cookies[COOKIE]);
   /** Returns the user, creating an anonymous device user on first use. */

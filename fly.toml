@@ -8,6 +8,7 @@ primary_region = "ams"
   NODE_ENV = "production"
   MANDJE_DATA_DIR = "/data"
   PORT = "8080"
+  TRUST_PROXY = "1"
 
 [[mounts]]
   source = "mandje_data"
