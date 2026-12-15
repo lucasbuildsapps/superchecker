@@ -32,10 +32,11 @@ export function startScheduler(db: DB, log: (m: string) => void = console.log) {
   if (process.env.DISABLE_SCHEDULER === '1') return;
   const count = (db.prepare('SELECT COUNT(*) c FROM products').get() as { c: number }).c;
   if (!count) runIngest([], log);
-  else if (!db.prepare("SELECT 1 FROM stores WHERE source = 'overture_places' LIMIT 1").get()) {
+  // Upgrades for databases made by older versions (each independent; a fresh ingest does all of this itself).
+  if (count && !db.prepare("SELECT 1 FROM stores WHERE source = 'overture_places' LIMIT 1").get()) {
     try { importStores(db); } catch (e) { log(`[scheduler] stores import failed: ${e}`); }
   }
-  else if ((db.pragma('user_version', { simple: true }) as number) < CATEGORY_RULES_VERSION) {
+  if (count && (db.pragma('user_version', { simple: true }) as number) < CATEGORY_RULES_VERSION) {
     // categories missing or made by older rules: (re)assign once, takes a few seconds
     setTimeout(() => {
       try { assignCategories(db); db.pragma(`user_version = ${CATEGORY_RULES_VERSION}`); log('[scheduler] categories assigned'); }
