@@ -13,12 +13,20 @@ export function getProduct(db: DB, id: number) {
   const off = p.off_code ? db.prepare('SELECT * FROM off_products WHERE code = ?').get(p.off_code as string) : null;
   const history = db.prepare(`SELECT o.retailer_id, h.observed_on, h.price_cents FROM offer_prices h JOIN offers o ON o.id = h.offer_id
     WHERE o.product_id = ? ORDER BY h.observed_on`).all(id);
+  // Same product line in other pack sizes ("AH Halfvolle melk" 1 l vs 1,5 l), to compare price per kg/l.
+  const packSizes = p.core_name && p.size_unit ? db.prepare(`SELECT p2.id, p2.name, p2.size_text, p2.size_value, p2.min_price_cents AS price_cents,
+      p2.min_unit_price_cents AS unit_price_cents, p2.unit_basis, p2.retailer_count
+    FROM products p2 WHERE p2.core_name = ? AND p2.size_unit = ? AND p2.id != ? AND p2.retailer_count > 0 AND p2.size_value IS NOT NULL
+      AND p2.size_value != ? AND p2.min_unit_price_cents IS NOT NULL
+      AND p2.own_brand IS ?          -- own-brand lines stay within their own retailer (AH melk ≠ Jumbo melk)
+    ORDER BY p2.size_value LIMIT 8`).all(p.core_name, p.size_unit, id, p.size_value ?? -1, p.own_brand ?? null) : [];
   const noData = db.prepare(`SELECT id, name, coverage_note FROM retailers WHERE coverage_status != 'prices' ORDER BY sort_order`).all();
   return {
     product: p,
     offers,
     facts: off ? { ...(off as object), match_method: p.off_match_method, match_confidence: p.off_match_confidence } : null,
     history,
+    pack_sizes: packSizes,
     retailers_without_data: noData,
   };
 }

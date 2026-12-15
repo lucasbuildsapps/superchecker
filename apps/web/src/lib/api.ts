@@ -42,10 +42,11 @@ export interface Facts {
   match_method: string; match_confidence: number; last_modified: string | null;
 }
 export interface ProductDetail {
-  product: { id: number; name: string; size_text: string | null; own_brand: string | null; min_price_cents: number | null; retailer_count: number; unit_basis: string | null };
+  product: { id: number; name: string; size_text: string | null; own_brand: string | null; min_price_cents: number | null; min_unit_price_cents?: number | null; retailer_count: number; unit_basis: string | null };
   offers: FullOffer[];
   facts: Facts | null;
   history: { retailer_id: string; observed_on: string; price_cents: number }[];
+  pack_sizes?: { id: number; name: string; size_text: string | null; size_value: number; price_cents: number | null; unit_price_cents: number; unit_basis: string | null; retailer_count: number }[];
   retailers_without_data: { id: string; name: string; coverage_note: string | null }[];
 }
 export interface Alternative extends ProductSummary { reasons: { code: string; detail?: string }[] }

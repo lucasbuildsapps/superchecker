@@ -70,6 +70,27 @@ export function ProductPage() {
         )}
       </section>
 
+      {d.pack_sizes && d.pack_sizes.length > 0 && (() => {
+        const mine = p.min_unit_price_cents ?? null;
+        const best = Math.min(...d.pack_sizes.map((x) => x.unit_price_cents), mine ?? Infinity);
+        return (
+          <section className="card">
+            <h2>{t('product.packSizes')}</h2>
+            <table className="offers"><tbody>
+              <tr className={mine === best ? 'best' : ''}><td className="small strong">{p.size_text ?? '—'} · {t('product.thisOne')}</td>
+                <td><Price cents={p.min_price_cents} /></td><td className="xsmall muted">{mine != null ? `${fmtPrice(mine)}/${unitLabel(p.unit_basis, lang)}` : ''}</td></tr>
+              {d.pack_sizes.map((x) => (
+                <tr key={x.id} className={x.unit_price_cents === best ? 'best' : ''}>
+                  <td className="small"><Link to={`/p/${x.id}`}>{x.size_text ?? x.name}</Link> <span className="xsmall muted">{x.name}</span></td>
+                  <td><Price cents={x.price_cents} /></td>
+                  <td className="xsmall muted">{fmtPrice(x.unit_price_cents)}/{unitLabel(x.unit_basis, lang)}</td>
+                </tr>))}
+            </tbody></table>
+            <p className="xsmall muted">{t('product.packSizesHint')}</p>
+          </section>
+        );
+      })()}
+
       {d.history.length > 1 && <PriceHistory history={d.history} />}
 
       <LocationPanel productId={pid} productName={p.name} />
