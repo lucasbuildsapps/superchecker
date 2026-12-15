@@ -155,6 +155,18 @@ describe('API', () => {
     expect(r.products.length).toBeGreaterThan(0);
     expect(r.products.every((p: { price_cents: number }) => p.price_cents <= 200)).toBe(true);
   });
+
+  it('local assistant makes a shopping list from a sentence', async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    const me = await app.inject({ url: '/api/me' });
+    const h = { cookie: `mandje_session=${me.cookies.find((c) => c.name === 'mandje_session')!.value}` };
+    const r = (await app.inject({ method: 'POST', url: '/api/assistant', headers: h, payload: { lang: 'nl', messages: [{ role: 'user', content: 'Maak een lijst met pindakaas, 2x lactofree melk en zeepbellen' }] } })).json();
+    expect(r.list_id).toBeTruthy();
+    const list = (await app.inject({ url: `/api/lists/${r.list_id}`, headers: h })).json();
+    expect(list.items).toHaveLength(3);
+    expect(list.items.find((i: { quantity: number; product_id: number | null }) => i.quantity === 2 && i.product_id)).toBeTruthy();
+    expect(list.items.find((i: { free_text: string | null }) => i.free_text === 'zeepbellen')).toBeTruthy();
+  });
 });
 
 describe('rate limit', () => {

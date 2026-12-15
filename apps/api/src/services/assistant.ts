@@ -37,30 +37,92 @@ const euro = (c: number | null | undefined) => (c == null ? '?' : `€${(c / 100
 // ---------------------------------------------------------------------------------
 // Local (no AI cost)
 // ---------------------------------------------------------------------------------
+/** Conversational words that are not part of the product query. */
+const FILLER = /\b(ik zoek|ik wil|ik heb|nodig|graag|kun je|kan je|kunt u|zoek|vind|geef me|laat zien|toon|waar is|waar zijn|waar koop ik|wat kost|wat kosten|hoeveel kost|hoeveel kosten|is er|zijn er|het|de|een|i need|i want|i'm looking for|looking for|find|show me|where can i buy|where is|where are|how much is|how much are|what does|cost|costs|is there|are there|please|the|a|an|some|voor|to|for|pak|pakje|pakken|pot|potje|fles|flesje|zak|zakje|blik|blikje|doos|bottle|pack|jar|can|bag)\b/gi;
+const CHEAPEST = /\b(goedkoopst[e]?|het goedkoopst|voordeligst[e]?|cheapest|lowest price|least expensive)\b/i;
+const LIST_INTENT = /\b(maak|zet|create|make|put)\b.*\b(lijst(je)?|boodschappenlijst|list|shopping list)\b|\b(lijst(je)?|list)\s+(met|with|for)\b/i;
+const ALT_INTENT = /\b(alternatie(f|ven)|vervang(er|ing)?|goedkoper dan|instead of|alternatives?( (to|for))?|cheaper than|swap)\b/i;
+
+export function cleanQuery(text: string) {
+  return text.replace(/[?!.]+/g, ' ').replace(CHEAPEST, ' ').replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** "maak een lijst met melk, brood en 2 kaas" → ["melk", "brood", "2 kaas"] */
+export function listItemsFrom(text: string) {
+  const m = text.match(/\b(?:met|with|for|voor)\b\s*:?\s*(.+)$/i);
+  const body = (m ? m[1] : text.replace(LIST_INTENT, ' ')).replace(/[?!.]+$/g, '');
+  return body.split(/\s*(?:,|;|\n|\ben\b|\band\b|\+)\s*/i).map((x) => x.trim()).filter((x) => x.length >= 2).slice(0, 25);
+}
+
 export class LocalProvider implements AssistantProvider {
   name = 'local' as const;
   async reply(ctx: AssistantContext, history: AssistantMessage[]): Promise<AssistantReply> {
     const last = history.filter((m) => m.role === 'user').at(-1)?.content ?? '';
     const en = ctx.lang === 'en';
-    const r = search(ctx.db, { q: last, limit: 6, sort: 'relevance' });
+    const ref = (p: { id: number; name: string; size_text: string | null; price_cents: number | null; offers: { retailer_id: string }[] }) =>
+      ({ id: p.id, name: p.name, size_text: p.size_text, price_cents: p.price_cents, retailer_id: p.offers[0]?.retailer_id });
+    const line = (p: { name: string; size_text: string | null; price_cents: number | null; offers: { retailer_id: string }[] }) =>
+      `• ${p.name}${p.size_text ? ` (${p.size_text})` : ''}: ${euro(p.price_cents)}${p.offers[0] ? ` @ ${p.offers[0].retailer_id.toUpperCase()}` : ''}`;
+
+    // 1. "make a list with milk, bread and cheese"
+    if (LIST_INTENT.test(last)) {
+      const wanted = listItemsFrom(last);
+      if (wanted.length) {
+        const list = createList(ctx.db, ctx.userId, en ? 'Shopping list' : 'Boodschappen') as unknown as { id: string };
+        const found: AssistantProductRef[] = []; const missing: string[] = [];
+        for (const w of wanted) {
+          const qm = w.match(/^(\d{1,2})\s*(?:x|×|keer|pakken|packs?)\s+(.+)$/i); // "2x melk"; "6 eieren" stays one product
+          const qty = qm ? Number(qm[1]) : 1;
+          const hit = search(ctx.db, { q: cleanQuery(qm ? qm[2] : w), limit: 1 }).items[0];
+          if (hit) { addItem(ctx.db, list.id, { product_id: hit.id, quantity: qty }); found.push(ref(hit)); }
+          else { addItem(ctx.db, list.id, { free_text: w, quantity: qty }); missing.push(w); }
+        }
+        return {
+          provider: 'local', list_id: list.id, products: found, actions: [{ type: 'list_created', detail: String(wanted.length) }],
+          text: [en ? `I made a list with ${wanted.length} items. I picked the best match for each; you can swap them in the list.` : `Ik heb een lijst gemaakt met ${wanted.length} items. Per item koos ik de beste match; je kunt ze in de lijst nog wisselen.`,
+            ...found.map((p) => `• ${p.name}${p.size_text ? ` (${p.size_text})` : ''}`),
+            ...(missing.length ? [en ? `Not found, added as text: ${missing.join(', ')}` : `Niet gevonden, als tekst toegevoegd: ${missing.join(', ')}`] : []),
+            '', en ? 'Open the list to see which store is cheapest for all of it.' : 'Open de lijst om te zien welke winkel voor alles het goedkoopst is.'].join('\n'),
+        };
+      }
+    }
+
+    const q = cleanQuery(last.replace(ALT_INTENT, ' '));
+    const cheapest = CHEAPEST.test(last);
+
+    // 2. "alternatives to / cheaper than X"
+    if (ALT_INTENT.test(last) && q) {
+      const base = search(ctx.db, { q, limit: 1 }).items[0];
+      if (base) {
+        const top = (getAlternatives(ctx.db, base.id)?.items ?? []).slice(0, 6);
+        if (top.length) {
+          return {
+            provider: 'local', actions: [],
+            products: [ref(base), ...top.map(ref)],
+            text: [en ? `Alternatives to ${base.name} (${euro(base.price_cents)}):` : `Alternatieven voor ${base.name} (${euro(base.price_cents)}):`,
+              ...top.map((a) => `• ${a.name}${a.size_text ? ` (${a.size_text})` : ''}: ${euro(a.price_cents)}`),
+              '', en ? 'Tap one to compare prices per store and nutrition.' : 'Tik erop om prijzen per winkel en voedingswaarden te vergelijken.'].join('\n'),
+          };
+        }
+      }
+    }
+
+    // 3. product search, optionally "cheapest"
+    const r = search(ctx.db, { q: q || last, limit: 6, sort: cheapest ? 'unit_price' : 'relevance' });
     if (!r.items.length) {
       return { provider: 'local', products: [], actions: [], text: en
-        ? "I couldn't find matching products in our price data. Try naming a product, e.g. \"oat milk under €2\" or \"high-protein yoghurt\"."
-        : 'Ik vond geen passende producten in onze prijsdata. Noem een product, bijv. "havermelk onder €2" of "eiwitrijke yoghurt".' };
+        ? "I couldn't find matching products in our price data. Try naming a product, e.g. \"oat milk under €2\", or ask \"make a list with milk, bread and eggs\"."
+        : 'Ik vond geen passende producten in onze prijsdata. Noem een product, bijv. "havermelk onder €2", of vraag "maak een lijst met melk, brood en eieren".' };
     }
     const understood = r.parsed.interpretation.map((i) => i.value).join(', ');
-    const lines = r.items.map((p) => `• ${p.name}${p.size_text ? ` (${p.size_text})` : ''}: ${euro(p.price_cents)}${p.offers[0] ? ` @ ${p.offers[0].retailer_id.toUpperCase()}` : ''}`);
-    const head = en
-      ? `Here is what I found${understood ? ` (understood: ${understood})` : ''}${r.relaxed ? ' (closest matches)' : ''}:`
-      : `Dit heb ik gevonden${understood ? ` (begrepen: ${understood})` : ''}${r.relaxed ? ' (beste benaderingen)' : ''}:`;
+    const head = cheapest
+      ? (en ? `Cheapest per kg/litre for "${q}":` : `Goedkoopst per kilo/liter voor "${q}":`)
+      : en ? `Here is what I found${understood ? ` (understood: ${understood})` : ''}${r.relaxed ? ' (closest matches)' : ''}:`
+        : `Dit heb ik gevonden${understood ? ` (begrepen: ${understood})` : ''}${r.relaxed ? ' (beste benaderingen)' : ''}:`;
     const foot = en
-      ? 'Prices are online shelf prices from the latest data snapshot. Tap a product to compare stores. For meal plans and recipes, the AI assistant needs to be enabled.'
-      : 'Prijzen zijn online schapprijzen uit de laatste data-update. Tik op een product om winkels te vergelijken. Voor maaltijdplannen en recepten moet de AI-assistent aanstaan.';
-    return {
-      provider: 'local', actions: [],
-      text: [head, ...lines, '', foot].join('\n'),
-      products: r.items.map((p) => ({ id: p.id, name: p.name, size_text: p.size_text, price_cents: p.price_cents, retailer_id: p.offers[0]?.retailer_id })),
-    };
+      ? 'Prices are online shelf prices from the latest data snapshot. Tap a product to compare stores. Tip: ask "alternatives to …" or "make a list with …".'
+      : 'Prijzen zijn online schapprijzen uit de laatste data-update. Tik op een product om winkels te vergelijken. Tip: vraag "alternatieven voor …" of "maak een lijst met …".';
+    return { provider: 'local', actions: [], text: [head, ...r.items.map(line), '', foot].join('\n'), products: r.items.map(ref) };
   }
 }
 

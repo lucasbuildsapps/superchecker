@@ -110,3 +110,13 @@ describe('neededAmount', () => {
     expect(neededAmount('1 ui')).toBeNull();
   });
 });
+
+describe('assistant parsing', () => {
+  it('cleans conversational questions and splits list requests', async () => {
+    const { cleanQuery, listItemsFrom } = await import('../src/services/assistant.js');
+    expect(cleanQuery('Waar is halfvolle melk het goedkoopst?')).toBe('halfvolle melk');
+    expect(cleanQuery('wat kost een pak hagelslag?')).toBe('hagelslag');
+    expect(listItemsFrom('maak een lijst met melk, brood en 2x kaas')).toEqual(['melk', 'brood', '2x kaas']);
+    expect(listItemsFrom('make a shopping list with eggs and oat milk')).toEqual(['eggs', 'oat milk']);
+  });
+});

@@ -17,7 +17,7 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Barcode scan (camera or typing the code).
 - **5,065 real supermarket branches** (Overture Maps open data, labelled as third-party): find the nearest one with "Near me" or by town/postcode, and set it as your store.
 - Store maps: pick a branch, draw departments, report where a product is (community data with votes), and get a walking route. **No maps were made up**: everything there is entered by users.
-- The AI assistant works without a key in "local" mode (search and lists). With an `ANTHROPIC_API_KEY` it uses Claude with database tools (not tested live yet).
+- The assistant works without a key in "local" mode: product questions, "where is … cheapest", "alternatives to …" and "make a list with milk, bread and eggs" (it builds the list for you). With an `ANTHROPIC_API_KEY` it uses Claude with database tools (not tested live yet).
 
 ## Supermarkets and data sources
 | Supermarket | Prices | Source |
@@ -51,7 +51,7 @@ None required. Optional: `ANTHROPIC_API_KEY` (AI assistant), `FLY_API_TOKEN` (cl
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
-- 40 unit/API tests (vitest) pass, and so does the typecheck.
+- 42 unit/API tests (vitest) pass, and so does the typecheck.
 - 9 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me; price drops on the home page.
 
 ## Next 10 priorities
