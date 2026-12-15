@@ -249,3 +249,12 @@ describe('price drops', () => {
     await app.close();
   });
 });
+
+describe('fresh database', () => {
+  it('has the matching and category indexes (a missing one made a fresh ingest hang)', () => {
+    const db = openDb(':memory:');
+    const idx = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]).map((r) => r.name);
+    expect(idx).toContain('off_match_key_name');
+    expect(idx).toContain('products_category');
+  });
+});

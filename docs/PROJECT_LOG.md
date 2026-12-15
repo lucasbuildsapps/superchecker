@@ -18,3 +18,4 @@
 - "Cheaper now" price drops and price changes on favourites from the real price history.
 - Local assistant intents: cheapest, alternatives, make-a-list.
 - Review fixes: security headers + CSP, no query strings in logs (search terms, positions), X-Forwarded-For only trusted with TRUST_PROXY=1 (rate limit couldn't be bypassed by spoofing), secure cookie by request protocol (HTTP on a home network keeps working, HTTPS gets Secure).
+- Found by a from-scratch install test: on a fresh database the OFF name-match index was never created (it only existed in the upgrade path), so linking products ran for 15+ minutes. Indexes are now always ensured; a fresh full ingest takes ~10 min (mostly downloads), the build step ~15 s. Regression test added.
