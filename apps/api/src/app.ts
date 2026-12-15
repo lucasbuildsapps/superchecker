@@ -270,7 +270,9 @@ export function buildApp(db: DB, opts: { logger?: boolean; serveWeb?: boolean } 
 
   // ---------- stores & navigation ----------
   app.get('/api/stores', async (req) => {
-    const q = z.object({ retailer: z.string().max(20).optional(), q: z.string().max(60).optional() }).parse(req.query);
+    const q = z.object({ retailer: z.string().max(20).optional(), q: z.string().max(60).optional(),
+      lat: z.coerce.number().min(-90).max(90).optional(), lon: z.coerce.number().min(-180).max(180).optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional() }).parse(req.query);
     return stores.listStores(db, q);
   });
   app.post('/api/stores', async (req, reply) => {

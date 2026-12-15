@@ -29,7 +29,7 @@ Legend: ✅ done & tested · 🟡 partly · ⬜ todo
 ## P3 Differentiation
 - ✅ Barcode scanning (BarcodeDetector + ZXing fallback, manual entry)
 - ✅ Community store maps, product locations, votes, walking route
-- ⬜ Seed store branches from OpenStreetMap
+- ✅ 5,065 real store branches from Overture Maps (open data), 'near me' sorting, postcode search
 
 ## P4 Commercial readiness
 - 🟡 Deployment: runs on Lucas's laptop (LAN); Dockerfile + Fly config ready but unverified

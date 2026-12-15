@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useApp, useAsync } from '../lib/store';
 import { useI18n, type TKey } from '../i18n';
 import { ErrorBox, Loading, ProvenanceBadge, RetailerChip } from '../components/ui';
 
-interface Store { id: string; retailer_id: string; retailer_name: string; name: string; street: string | null; city: string; verification: string; zone_count?: number; location_count?: number }
+interface Store { id: string; retailer_id: string; retailer_name: string; name: string; street: string | null; city: string; postcode?: string | null; source: string; verification: string; distance_km?: number | null; zone_count?: number; location_count?: number }
 interface Zone { id: string; label: string; kind: 'aisle' | 'department' | 'entrance' | 'checkout'; x: number; y: number; w: number; h: number }
 interface StoreDetail { store: Store; zones: Zone[]; grid: { w: number; h: number } }
 interface Loc { id: string; product_id: number; zone_id: string | null; zone_label: string | null; aisle: string | null; shelf: string | null; confidence: 'high' | 'medium' | 'low'; confirmations: number; disputes: number }
@@ -16,12 +16,32 @@ interface Route {
   unknown: { item_id: string; name: string }[];
 }
 
+function StoreSource({ s }: { s: Store }) {
+  const { t } = useI18n();
+  return s.source === 'community'
+    ? <ProvenanceBadge kind="community">{t('stores.unverified')}</ProvenanceBadge>
+    : <ProvenanceBadge kind="third_party">{t('stores.fromOverture')}</ProvenanceBadge>;
+}
+
 export function StoresPage() {
   const { t } = useI18n();
   const { meta, user, updatePrefs, toast } = useApp();
+  const nav = useNavigate();
   const [retailer, setRetailer] = useState('');
   const [q, setQ] = useState('');
-  const stores = useAsync(() => api<Store[]>(`/api/stores?${new URLSearchParams({ ...(retailer ? { retailer } : {}), ...(q ? { q } : {}) })}`), [retailer, q]);
+  const [pos, setPos] = useState<{ lat: number; lon: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoErr, setGeoErr] = useState(false);
+  const stores = useAsync(() => api<Store[]>(`/api/stores?${new URLSearchParams({ ...(retailer ? { retailer } : {}), ...(q ? { q } : {}),
+    ...(pos ? { lat: String(pos.lat), lon: String(pos.lon) } : {}), limit: '40' })}`), [retailer, q, pos?.lat, pos?.lon]);
+  const nearMe = () => {
+    if (!('geolocation' in navigator)) { setGeoErr(true); return; }
+    setLocating(true); setGeoErr(false);
+    // the position is only sent to our own server to sort branches; it is not stored
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setPos({ lat: Math.round(p.coords.latitude * 1000) / 1000, lon: Math.round(p.coords.longitude * 1000) / 1000 }); setLocating(false); },
+      () => { setGeoErr(true); setLocating(false); }, { maximumAge: 300_000, timeout: 10_000 });
+  };
   const [form, setForm] = useState({ retailer_id: 'ah', name: '', city: '', street: '' });
   const [showForm, setShowForm] = useState(false);
   const add = async () => {
@@ -30,7 +50,7 @@ export function StoresPage() {
     setShowForm(false);
     await updatePrefs({ store_id: s.store.id });
     toast(t('stores.thanks'));
-    stores.reload();
+    nav(`/stores/${s.store.id}`);
   };
   return (
     <div className="page">
@@ -41,8 +61,10 @@ export function StoresPage() {
           <option value="">—</option>
           {meta?.retailers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('stores.city')} aria-label={t('stores.city')} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('stores.searchPh')} aria-label={t('stores.searchPh')} />
+        <button className={`btn small${pos ? ' primary' : ''}`} onClick={pos ? () => setPos(null) : nearMe} disabled={locating}>📍 {locating ? '…' : t('stores.nearMe')}</button>
       </div>
+      {geoErr && <p className="small error">{t('stores.geoErr')}</p>}
       {stores.loading && <Loading />}
       {stores.data?.length === 0 && <p className="empty">{t('stores.none')}</p>}
       <div className="stack">
@@ -50,7 +72,8 @@ export function StoresPage() {
           <div key={s.id} className="card row-link">
             <Link to={`/stores/${s.id}`} className="grow">
               <div className="strong"><RetailerChip id={s.retailer_id} small /> {s.name}</div>
-              <div className="xsmall muted">{[s.street, s.city].filter(Boolean).join(', ')} · {s.zone_count} zones · {s.location_count} loc. · <ProvenanceBadge kind="community">{t('stores.unverified')}</ProvenanceBadge></div>
+              <div className="xsmall muted">{s.distance_km != null && <strong>{s.distance_km < 1 ? `${Math.round(s.distance_km * 1000)} m` : `${s.distance_km.toFixed(1)} km`} · </strong>}{[s.street, s.city].filter(Boolean).join(', ')}
+                {(s.zone_count || s.location_count) ? ` · ${t('stores.mapped', { z: s.zone_count ?? 0, l: s.location_count ?? 0 })}` : ''} · <StoreSource s={s} /></div>
             </Link>
             {user?.prefs.store_id === s.id ? <span className="chip on">{t('stores.mine')}</span> : <button className="btn small" onClick={() => updatePrefs({ store_id: s.id })}>{t('stores.setMine')}</button>}
           </div>
@@ -101,7 +124,7 @@ export function StorePage() {
     <div className="page">
       <Link to="/stores" className="link-btn">← {t('stores.title')}</Link>
       <h1><RetailerChip id={store.retailer_id} /> {store.name}</h1>
-      <p className="xsmall muted">{[store.street, store.city].filter(Boolean).join(', ')} · <ProvenanceBadge kind="community">{t('stores.unverified')}</ProvenanceBadge></p>
+      <p className="xsmall muted">{[store.street, store.postcode, store.city].filter(Boolean).join(', ')} · <StoreSource s={store} /></p>
       {user?.prefs.store_id !== store.id && <button className="btn small" onClick={() => updatePrefs({ store_id: store.id })}>{t('stores.setMine')}</button>}
 
       <section className="card">

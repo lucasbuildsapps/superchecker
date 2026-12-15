@@ -70,7 +70,7 @@ test('store map: add branch, draw zone, report location, route', async ({ page }
   await page.getByPlaceholder(/Naam \(bijv/).fill('AH Teststraat');
   await page.getByPlaceholder('Plaats').last().fill('Utrecht');
   await page.getByRole('button', { name: 'Opslaan' }).click();
-  await page.getByRole('link', { name: /AH Teststraat/ }).first().click();
+  await expect(page.locator('h1')).toContainText('AH Teststraat');
   await page.getByRole('button', { name: /Gangen en afdelingen/ }).click();
   const map = page.locator('svg.store-map');
   const box = (await map.boundingBox())!;
@@ -117,4 +117,15 @@ test('recipe: write it, see cost per store, add to a list', async ({ page }) => 
   await page.getByRole('button', { name: /Toevoegen|Add/ }).click();
   await expect(page).toHaveURL(/\/lists\//);
   await expect(page.getByText(/rundergehakt/i).first()).toBeVisible();
+});
+
+test('find supermarkets near me', async ({ browser }) => {
+  const ctx = await browser.newContext({ geolocation: { latitude: 52.3676, longitude: 4.9041 }, permissions: ['geolocation'], locale: 'nl-NL' });
+  const page = await ctx.newPage();
+  await page.goto('/stores');
+  await page.getByRole('button', { name: /Bij mij|Near me/ }).click();
+  const first = page.locator('.stack .card').first();
+  await expect(first).toContainText(/\d+ m|km/);
+  await expect(first).toContainText('Amsterdam');
+  await ctx.close();
 });

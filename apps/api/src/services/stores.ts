@@ -10,15 +10,30 @@ import { nowIso } from '../db/index.js';
 export const GRID_W = 24;
 export const GRID_H = 16;
 
-export function listStores(db: DB, opts: { retailer?: string; q?: string }) {
+/**
+ * Branches, filtered by chain and/or text (name, street, city, postcode), sorted by distance when a position
+ * is given, otherwise community-mapped branches first.
+ */
+export function listStores(db: DB, opts: { retailer?: string; q?: string; lat?: number; lon?: number; limit?: number }) {
   const where: string[] = []; const params: unknown[] = [];
   if (opts.retailer) { where.push('s.retailer_id = ?'); params.push(opts.retailer); }
-  if (opts.q) { where.push('(lower(s.name) LIKE ? OR lower(s.city) LIKE ? OR lower(s.street) LIKE ?)'); const q = `%${opts.q.toLowerCase()}%`; params.push(q, q, q); }
-  return db.prepare(`SELECT s.*, r.name AS retailer_name,
+  if (opts.q) {
+    const q = `%${opts.q.toLowerCase().trim()}%`;
+    const pc = `%${opts.q.toLowerCase().replace(/\s+/g, '')}%`;
+    where.push("(lower(s.name) LIKE ? OR lower(s.city) LIKE ? OR lower(s.street) LIKE ? OR replace(lower(s.postcode), ' ', '') LIKE ?)");
+    params.push(q, q, q, pc);
+  }
+  const near = opts.lat != null && opts.lon != null;
+  if (near) where.push('s.lat IS NOT NULL');
+  // equirectangular distance in km: accurate enough for "nearest supermarket" within the Netherlands
+  const dist = near ? `(111.32 * sqrt(((s.lat - ?) * (s.lat - ?)) + ((s.lon - ?) * cos(radians(?))) * ((s.lon - ?) * cos(radians(?)))))` : 'NULL';
+  const distParams = near ? [opts.lat, opts.lat, opts.lon, opts.lat, opts.lon, opts.lat] : [];
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  return db.prepare(`SELECT s.*, r.name AS retailer_name, ${dist} AS distance_km,
       (SELECT COUNT(*) FROM store_zones z WHERE z.store_id = s.id) AS zone_count,
       (SELECT COUNT(*) FROM product_locations l WHERE l.store_id = s.id) AS location_count
     FROM stores s JOIN retailers r ON r.id = s.retailer_id ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-    ORDER BY s.city, s.name LIMIT 200`).all(...params);
+    ORDER BY ${near ? 'distance_km' : 'zone_count + location_count DESC, s.city, s.name'} LIMIT ?`).all(...distParams, ...params, limit);
 }
 
 export function createStore(db: DB, userId: string, s: { retailer_id: string; name: string; street?: string; city: string; postcode?: string }) {

@@ -43,3 +43,9 @@ No Dutch retailer publishes per-branch floor plans or product locations openly (
 - Each location has confirmations/disputes; confidence is shown; disputed locations drop out of routes.
 - Nothing is estimated or invented. Unknown locations are shown as unknown.
 - Next: seed branch lists from OpenStreetMap (ODbL), retailer partnerships for planograms.
+
+## Overture Maps Places — supermarket branches
+- What: 5,065 Dutch supermarket branches (name, address, postcode, position) for AH, Jumbo, Aldi, SPAR, PLUS, Lidl, Dirk, DekaMarkt, Ekoplaza, Vomar, Poiesz and Hoogvliet.
+- Licence: CDLA-Permissive-2.0 (attribution shown in the app as "address: Overture Maps").
+- How: `scripts/overture_stores.py <release>` reads only the Netherlands row groups of the public Places GeoParquet on S3 (anonymous) and writes `apps/api/src/ingest/data/stores_nl.json`; `npm run ingest` (and the server on first boot) loads it. Release used: 2026-11-18.0.
+- Labelled `third_party`: listings can be outdated. Floor plans and product locations remain community-only; branches the community mapped are never deleted by a refresh.

@@ -196,3 +196,20 @@ describe('recipes', () => {
     await app.close();
   });
 });
+
+describe('store branches', () => {
+  it('imports third-party branches and sorts them by distance', async () => {
+    const { importStores } = await import('../src/ingest/stores.js');
+    const db = fixture();
+    expect(importStores(db)).toBeGreaterThan(1000);
+    const app = buildApp(db, { serveWeb: false });
+    const near = (await app.inject({ url: '/api/stores?lat=52.0907&lon=5.1214&limit=3' })).json();
+    expect(near).toHaveLength(3);
+    expect(near[0].distance_km).toBeLessThan(3);
+    expect(near[0].distance_km).toBeLessThanOrEqual(near[2].distance_km);
+    expect(near[0].verification).toBe('third_party');
+    const pc = (await app.inject({ url: '/api/stores?q=ah&retailer=ah&limit=5' })).json();
+    expect(pc.every((s: { retailer_id: string }) => s.retailer_id === 'ah')).toBe(true);
+    await app.close();
+  });
+});

@@ -14,7 +14,8 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 - Accounts: works anonymously straight away, and you can register later. Lists and favourites move with you.
 - **Recipes**: write your own recipe (one ingredient per line). Mandje finds the best matching product at each supermarket, counts whole packs ("500 g gehakt" = 2 × 300 g) and shows the cost per store and per person, labelled as an estimate. One tap puts everything on a list.
 - Barcode scan (camera or typing the code).
-- Store maps: add a branch, draw departments, report where a product is (community data with votes), and get a walking route. **No maps were made up**: everything there is entered by users.
+- **5,065 real supermarket branches** (Overture Maps open data, labelled as third-party): find the nearest one with "Near me" or by town/postcode, and set it as your store.
+- Store maps: pick a branch, draw departments, report where a product is (community data with votes), and get a walking route. **No maps were made up**: everything there is entered by users.
 - The AI assistant works without a key in "local" mode (search and lists). With an `ANTHROPIC_API_KEY` it uses Claude with database tools (not tested live yet).
 
 ## Supermarkets and data sources
@@ -23,12 +24,12 @@ Mandje is a mobile-first web app (PWA, Dutch and English) for comparing Dutch su
 | Albert Heijn, Jumbo, Lidl, PLUS, Dirk, Vomar (partial), Hoogvliet, SPAR, DekaMarkt, Poiesz | yes | Checkjebon open dataset (MIT, daily) |
 | Aldi, Picnic, Ekoplaza | no | not in an open source; shown as "no data" |
 
-Product information comes from Open Food Facts (ODbL, about 115,000 Dutch products, 21,000+ linked to price products). **Promotions are not included**: there is no open source for them. Prices are third-party data and labelled that way, never "verified".
+Store branches come from Overture Maps Places (CDLA-Permissive-2.0). Product information comes from Open Food Facts (ODbL, about 115,000 Dutch products, 21,000+ linked to price products). **Promotions are not included**: there is no open source for them. Prices are third-party data and labelled that way, never "verified".
 
 ## What isn't finished
 - Phone access to the laptop: a firewall (most likely McAfee) is blocking it. The fix is in the thread.
 - Promotions/bonus prices, Aldi/Picnic/Ekoplaza.
-- Store maps start empty (community input needed). Store branches aren't loaded from OpenStreetMap yet.
+- Floor plans and product locations start empty (community input needed). Branch addresses come from open data and can be out of date.
 - The AI assistant with Claude hasn't been tested live (needs a key). Recipes are your own; there's no built-in recipe database or weekly meal planner yet.
 - The Docker/Fly deployment is ready but couldn't be tested here.
 - Categories are about 75–80% correct. Single-word searches are good but not perfect.
@@ -49,13 +50,13 @@ None required. Optional: `ANTHROPIC_API_KEY` (AI assistant), `FLY_API_TOKEN` (cl
 Running on Lucas's laptop (only while it's on). The next step is the home server (Docker) or Fly.io.
 
 ## Tests
-- 38 unit/API tests (vitest) pass, and so does the typecheck.
-- 7 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list.
+- 39 unit/API tests (vitest) pass, and so does the typecheck.
+- 8 Playwright end-to-end journeys pass: search → product → compare → alternatives → list → optimize; language switch; barcode; store map + route; compare; categories; recipe → cost → list; stores near me.
 
 ## Next 10 priorities
 1. Fix phone access (McAfee) and move to the home server so it's always on.
 2. Find an open/legitimate source for promotions and add it, clearly labelled.
-3. Load store branches from OpenStreetMap (address, opening hours) for the store maps.
+3. Seed the first floor plans for a few branches (with Lucas's own store first) and invite people to fill in product locations.
 4. Better ranking for single-word searches, using click data.
 5. Turn on the AI assistant with a key and test it on real questions.
 6. Weekly meal planner on top of recipes, plus an open-licensed recipe collection.
