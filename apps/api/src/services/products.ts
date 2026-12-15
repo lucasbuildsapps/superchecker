@@ -67,6 +67,12 @@ export function getAlternatives(db: DB, id: number, limit = 12) {
       WHERE products_fts MATCH ? AND p.retailer_count > 0 ${base.size_unit ? 'AND p.size_unit = ?' : ''}
       ORDER BY bm25(products_fts, 1.0, 6.0, 0.5) LIMIT 40`).all(...args) as (AltRow & { core_name: string })[]);
   }
+  // A flavour or variant the base doesn't have makes it a different product ("halfvolle choco melk" is no
+  // alternative for "halfvolle melk").
+  const baseWords = new Set(normText(base.core_name).split(' '));
+  const VARIANT = /^(choco|chocolade|chocomel|cacao|aardbei|aardbeien|vanille|banaan|framboos|frambozen|mango|perzik|kers|kersen|karamel|caramel|koffie|mocca|honing|citroen|sinaasappel|munt|kaneel|hazelnoot|kokos|pistache|cappuccino|aroma|zero|light|lactosevrij|lactofree|suikervrij|ongezoet|gezoet|paprika|naturel|pittig|knoflook)$/;
+  const differentVariant = (r: { core_name: string }) => normText(r.core_name).split(' ').some((w) => VARIANT.test(w) && !baseWords.has(w));
+  for (const pool of pools) for (let i = pool.length - 1; i >= 0; i--) if (differentVariant(pool[i] as AltRow & { core_name: string })) pool.splice(i, 1);
   const seen = new Set<number>([id]);
   const rows: AltRow[] = [];
   const same = pools[0], other = (pools[1] as (AltRow & { core_name: string })[]).filter((r) => !normText(r.name).startsWith(brandWord + ' '));
